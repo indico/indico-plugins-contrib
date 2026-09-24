@@ -31,6 +31,7 @@ on:
           - regform_passcode
           - registration_list_aggregator
           - profile_affiliation_review
+          - openapi
 
 permissions:
   contents: read

@@ -35,6 +35,7 @@ on:
           - my_registrations
           - registration_list_aggregator
           - profile_affiliation_review
+          - openapi
 
 permissions:
   contents: read
