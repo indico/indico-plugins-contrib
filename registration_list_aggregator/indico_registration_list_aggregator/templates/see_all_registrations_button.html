@@ -1,0 +1,17 @@
+<div class="action-box">
+    <div class="section">
+        <div class="icon icon-users"></div>
+        <div class="text">
+            <div class="label">{% trans %}All registrations{% endtrans %}</div>
+            {% trans %}See the registrations of every registration form in a single list{% endtrans %}
+        </div>
+        <div class="toolbar">
+            <div class="group">
+                <a href="{{ url_for_plugin('registration_list_aggregator.all_registrations', event) }}" class="i-button icon-users">
+                    {%- trans %}See all registrations{% endtrans -%}
+                    <span class="badge">{{ registration_count }}</span>
+                </a>
+            </div>
+        </div>
+    </div>
+</div>

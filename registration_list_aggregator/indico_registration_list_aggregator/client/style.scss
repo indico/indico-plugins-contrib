@@ -1,0 +1,76 @@
+// This file is part of the third-party Indico plugins.
+// Copyright (C) 2026 CERN
+//
+// The third-party Indico plugins are free software; you can
+// redistribute them and/or modify them under the terms of the;
+// MIT License see the LICENSE file for more details.
+
+@use 'base/palette' as *;
+
+.all-registrations-toolbar {
+  display: flex;
+  justify-content: space-between; // columns button on the left, filters on the right
+  gap: 0.5em;
+  margin-top: 1.6em;
+
+  .all-registrations-toolbar-left {
+    display: flex;
+    align-items: center;
+    gap: 1em;
+
+    // a line between the joined buttons (Check-in | Moderation); Semantic's groups don't have one
+    .ui.buttons > .button + .button {
+      border-left: 1px solid $gray;
+    }
+  }
+
+  // The checkbox only displays the state; the click is handled by the whole menu item.
+  // Without this, Semantic's Checkbox grabs focus on mousedown, which closes the dropdown before the click.
+  .menu .checkbox {
+    pointer-events: none;
+  }
+
+  // Semantic's scrolling menu is quite short; show more columns at once but never more than half the screen
+  .scrolling.dropdown .menu {
+    max-height: 50vh !important;
+  }
+}
+
+// Mimics core's `table.i-table` (indico/web/client/styles/partials/_tables.scss)
+.all-registrations-table {
+  margin-top: 0.5em;
+
+  .ReactVirtualized__Table__headerRow {
+    background-color: $light-gray;
+    font-weight: bold;
+    text-transform: none;
+  }
+
+  .ReactVirtualized__Table__row {
+    border-top: 1px solid $pastel-gray;
+
+    &:hover {
+      background-color: $light-blue;
+      transition: background-color 0.2s;
+    }
+  }
+
+  .ReactVirtualized__Table__Grid {
+    border-bottom: 1px solid $pastel-gray;
+    outline: none;
+  }
+
+  .ReactVirtualized__Table__headerColumn,
+  .ReactVirtualized__Table__rowColumn {
+    margin: 0;
+    padding: 5px 3px;
+
+    &:first-of-type {
+      margin-left: 0;
+    }
+  }
+
+  .ReactVirtualized__Table__headerColumn {
+    padding: 10px 5px;
+  }
+}
