@@ -1,0 +1,14 @@
+{% extends 'events/management/full_width_base.html' %}
+
+{% block title %}
+    {%- trans %}All registrations{% endtrans -%}
+{% endblock %}
+
+{% block content %}
+    <div id="all-registrations"></div>
+    <script>
+        setupAllRegistrations(document.querySelector('#all-registrations'), {{ {
+            'dataUrl': url_for_plugin('registration_list_aggregator.all_registrations_data', event),
+        } | tojson }});
+    </script>
+{% endblock %}
