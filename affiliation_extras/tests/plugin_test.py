@@ -426,6 +426,87 @@ class TestUserSearch:
         returned_ids = {u['id'] for u in resp.json['users']}
         assert {mine.id, theirs.id} <= returned_ids
 
+    @pytest.mark.parametrize(
+        ('target', 'grant'),
+        (
+            ('event', {'full_access': True}),
+            ('event', {'permissions': {'registration'}}),
+            ('other_event', {'full_access': True}),
+            ('category', {'full_access': True}),
+            ('category', {'permissions': {'create'}}),
+        ),
+    )
+    def test_user_search_unbounded_for_focal_point_with_management_rights(
+        self,
+        test_client,
+        app,
+        db,
+        dummy_regform,
+        create_event,
+        create_user,
+        monkeypatch,
+        create_catalog_affiliations,
+        target,
+        grant,
+    ):
+        monkeypatch.setitem(app.config, 'INDICO', {**app.config['INDICO'], 'ALLOW_PUBLIC_USER_SEARCH': False})
+        managed, other = create_catalog_affiliations(dummy_regform.event)
+        focal = create_user(1)
+        set_focal_points(managed, {focal})
+        objs = {
+            'event': dummy_regform.event,
+            'other_event': create_event(),
+            'category': dummy_regform.event.category,
+        }
+        objs[target].update_principal(focal, **grant)
+        mine = _user_with_affiliation(create_user, db, 10, managed, first_name='Gina', last_name='Manager')
+        theirs = _user_with_affiliation(create_user, db, 11, other, first_name='Hank', last_name='Manager')
+        db.session.flush()
+        token = _search_token(app, focal)
+
+        _login(test_client, focal)
+        resp = test_client.get('/user/search/', query_string={'last_name': 'Manager', 'token': token})
+        assert resp.status_code == 200
+        returned_ids = {u['id'] for u in resp.json['users']}
+        assert {mine.id, theirs.id} <= returned_ids
+
+    def test_user_search_bounded_for_focal_point_who_cannot_create_events(
+        self, test_client, app, db, dummy_regform, create_user, monkeypatch, create_catalog_affiliations
+    ):
+        monkeypatch.setitem(app.config, 'INDICO', {**app.config['INDICO'], 'ALLOW_PUBLIC_USER_SEARCH': False})
+        managed, other = create_catalog_affiliations(dummy_regform.event)
+        focal = create_user(1)
+        set_focal_points(managed, {focal})
+        dummy_regform.event.category.update_principal(focal, permissions={'event_move_request'})
+        mine = _user_with_affiliation(create_user, db, 10, managed, first_name='Kate', last_name='Mover')
+        theirs = _user_with_affiliation(create_user, db, 11, other, first_name='Liam', last_name='Mover')
+        db.session.flush()
+        token = _search_token(app, focal)
+
+        _login(test_client, focal)
+        resp = test_client.get('/user/search/', query_string={'last_name': 'Mover', 'token': token})
+        assert resp.status_code == 200
+        returned_ids = {u['id'] for u in resp.json['users']}
+        assert mine.id in returned_ids
+        assert theirs.id not in returned_ids
+
+    def test_user_search_unbounded_for_non_focal_user(
+        self, test_client, app, db, dummy_regform, create_user, monkeypatch, create_catalog_affiliations
+    ):
+        monkeypatch.setitem(app.config, 'INDICO', {**app.config['INDICO'], 'ALLOW_PUBLIC_USER_SEARCH': False})
+        managed, other = create_catalog_affiliations(dummy_regform.event)
+        searcher = create_user(1)
+        mine = _user_with_affiliation(create_user, db, 10, managed, first_name='Ivy', last_name='Plain')
+        theirs = _user_with_affiliation(create_user, db, 11, other, first_name='Jack', last_name='Plain')
+        db.session.flush()
+        token = _search_token(app, searcher)
+
+        _login(test_client, searcher)
+        resp = test_client.get('/user/search/', query_string={'last_name': 'Plain', 'token': token})
+        assert resp.status_code == 200
+        returned_ids = {u['id'] for u in resp.json['users']}
+        assert {mine.id, theirs.id} <= returned_ids
+
 
 class TestRegistrationFormSettings:
     def test_settings_save_persists_focal_point_toggle(self, dummy_regform, app, create_representation_field):
