@@ -19,10 +19,8 @@ from indico_registration_list_aggregator.controllers import (
 )
 
 
-# no url_prefix: some pages are under an event, others under a category
 blueprint = IndicoPluginBlueprint('registration_list_aggregator', __name__)
 
-# event dashboard: the page, and its JSON under the management `api/` (rows, columns, "select all")
 blueprint.add_url_rule(
     '/event/<int:event_id>/manage/registration/all-registrations/', 'all_registrations', RHAllRegistrations
 )
@@ -39,8 +37,6 @@ blueprint.add_url_rule(
     'api_all_registrations_selection',
     RHAllRegistrationsSelection,
 )
-
-# category dashboard, the same way
 blueprint.add_url_rule(
     '/category/<int:category_id>/manage/registrations/', 'category_registrations', RHCategoryRegistrations
 )

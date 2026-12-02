@@ -35,11 +35,11 @@ export function postPerForm(registrations, urlFunc, fields = {}) {
     data.append('csrf_token', document.getElementById('csrf-token').getAttribute('content'));
     const response = await indicoAxios.post(url, data);
     if (response.data.success !== true) {
-      // e.g. a form that didn't validate: core answers 200 with the form again instead of doing the action
       throw new Error(`The action failed for registration form ${formId}`);
     }
   });
-  return Promise.all(requests); // rejects if any form fails
+
+  return Promise.all(requests);
 }
 
 /**

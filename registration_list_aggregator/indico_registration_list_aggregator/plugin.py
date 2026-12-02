@@ -28,7 +28,7 @@ class RegistrationListAggregatorPlugin(IndicoPlugin):
         super().init()
         self.template_hook('extra-registration-settings', self._inject_button)
         self.connect(signals.menu.items, self._category_sidemenu_items, sender='category-management-sidemenu')
-        for page in (WPAllRegistrations, WPCategoryRegistrations):  # the same React page in both
+        for page in (WPAllRegistrations, WPCategoryRegistrations):
             self.inject_bundle('main.js', page)
             self.inject_bundle('main.css', page)
 
@@ -44,7 +44,6 @@ class RegistrationListAggregatorPlugin(IndicoPlugin):
         )
 
     def _category_sidemenu_items(self, sender, category, **kwargs):
-        # the category management menu only shows to category managers, so no permission check is needed here
         return SideMenuItem(
             'registration_list_aggregator',
             _('Registrations'),

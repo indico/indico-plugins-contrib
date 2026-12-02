@@ -17,15 +17,11 @@ from indico_registration_list_aggregator.lists import AllRegistrationsList, pars
 from indico_registration_list_aggregator.views import WPAllRegistrations, WPCategoryRegistrations
 
 
-# the page sizes the page offers ("Rows per page")
 PAGE_SIZES = (25, 50, 100, 200)
-# what the page sends to say which registrations it wants: the selected filter options (``filter=state=complete``,
-# once per selected option) and the text of the search box (``q``)
 FILTER_ARGS = {
     'filters': fields.List(fields.Str(), data_key='filter', load_default=lambda: []),
     'search': fields.Str(data_key='q', load_default=''),
 }
-# ... and for the list itself also the column to sort by and the page to show
 LIST_ARGS = FILTER_ARGS | {
     'sort': fields.Str(load_default='friendly_id'),
     'direction': fields.Str(load_default='asc', validate=validate.OneOf(['asc', 'desc'])),
@@ -36,8 +32,6 @@ LIST_ARGS = FILTER_ARGS | {
 
 def _get_category_events(category):
     """Return the events of the category and of all its subcategories, the newest first."""
-    # events whose chain of parent categories contains the category; no per-event permission check is needed:
-    # a category manager manages every event inside it
     return (
         Event.query
         .filter(Event.category_chain_overlaps(category.id), ~Event.is_deleted)
@@ -50,7 +44,6 @@ class RHAllRegistrations(RHManageRegFormsBase):
     """Display the list of all the registrations of the event."""
 
     def _process(self):
-        # without the registrations: the page loads them right after (RHAllRegistrationsData, ...Columns)
         return WPAllRegistrations.render_template('all_registrations.html', self.event)
 
 
@@ -59,7 +52,6 @@ class RHAllRegistrationsData(RHManageRegFormsBase):
 
     @use_kwargs(LIST_ARGS, location='query')
     def _process(self, filters, search, sort, direction, page, per_page):
-        # loaded when the page opens, when the filters, the sort or the page change, and after an action
         registrations_list = AllRegistrationsList([self.event], session.user)
         return jsonify(
             registrations_list.get_rows(
@@ -93,8 +85,6 @@ class RHCategoryRegistrations(RHManageCategoryBase):
     """Display the list of the registrations of the category and its subcategories."""
 
     def _process(self):
-        # without the registrations: the page loads them right after (RHCategoryRegistrationsData, ...Columns);
-        # 'registration_list_aggregator' is the menu item to highlight (see plugin.py)
         return WPCategoryRegistrations.render_template(
             'category_registrations.html', self.category, 'registration_list_aggregator'
         )

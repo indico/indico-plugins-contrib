@@ -19,7 +19,6 @@ pytest_plugins = ['indico.modules.events.registration.testing.fixtures']
 
 @pytest.fixture(autouse=True)
 def _plugin_manifest(mocker):
-    # the pages inject the plugin's JS/CSS, whose webpack manifest doesn't exist in tests
     mocker.patch.object(IndicoPlugin, 'manifest')
 
 
