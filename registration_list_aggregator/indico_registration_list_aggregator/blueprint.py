@@ -9,23 +9,51 @@ from indico.core.plugins import IndicoPluginBlueprint
 
 from indico_registration_list_aggregator.controllers import (
     RHAllRegistrations,
+    RHAllRegistrationsColumns,
     RHAllRegistrationsData,
+    RHAllRegistrationsSelection,
     RHCategoryRegistrations,
+    RHCategoryRegistrationsColumns,
     RHCategoryRegistrationsData,
+    RHCategoryRegistrationsSelection,
 )
 
 
 # no url_prefix: some pages are under an event, others under a category
 blueprint = IndicoPluginBlueprint('registration_list_aggregator', __name__)
 
-# event dashboard
-blueprint.add_url_rule('/event/<int:event_id>/manage/registration/all-registrations/', 'all_registrations',
-                       RHAllRegistrations)
-blueprint.add_url_rule('/event/<int:event_id>/manage/registration/all-registrations/data', 'all_registrations_data',
-                       RHAllRegistrationsData)
+# event dashboard: the page, and its JSON under the management `api/` (rows, columns, "select all")
+blueprint.add_url_rule(
+    '/event/<int:event_id>/manage/registration/all-registrations/', 'all_registrations', RHAllRegistrations
+)
+blueprint.add_url_rule(
+    '/event/<int:event_id>/manage/registration/api/all-registrations', 'api_all_registrations', RHAllRegistrationsData
+)
+blueprint.add_url_rule(
+    '/event/<int:event_id>/manage/registration/api/all-registrations/columns',
+    'api_all_registrations_columns',
+    RHAllRegistrationsColumns,
+)
+blueprint.add_url_rule(
+    '/event/<int:event_id>/manage/registration/api/all-registrations/selection',
+    'api_all_registrations_selection',
+    RHAllRegistrationsSelection,
+)
 
-# category dashboard
-blueprint.add_url_rule('/category/<int:category_id>/manage/registrations/', 'category_registrations',
-                       RHCategoryRegistrations)
-blueprint.add_url_rule('/category/<int:category_id>/manage/registrations/data', 'category_registrations_data',
-                       RHCategoryRegistrationsData)
+# category dashboard, the same way
+blueprint.add_url_rule(
+    '/category/<int:category_id>/manage/registrations/', 'category_registrations', RHCategoryRegistrations
+)
+blueprint.add_url_rule(
+    '/category/<int:category_id>/manage/api/registrations', 'api_category_registrations', RHCategoryRegistrationsData
+)
+blueprint.add_url_rule(
+    '/category/<int:category_id>/manage/api/registrations/columns',
+    'api_category_registrations_columns',
+    RHCategoryRegistrationsColumns,
+)
+blueprint.add_url_rule(
+    '/category/<int:category_id>/manage/api/registrations/selection',
+    'api_category_registrations_selection',
+    RHCategoryRegistrationsSelection,
+)

@@ -94,9 +94,10 @@ export default function ModerationAction({selectedRegistrations, onDone}) {
         onClose={() => setDialog(null)}
       >
         {/* same text as core */}
-        {Translate.string(
-          'Do you really want to approve the selected registrations? This will trigger a notification email for each registrant.'
-        )}
+        <Translate>
+          Do you really want to approve the selected registrations? This will trigger a notification
+          email for each registrant.
+        </Translate>
       </RequestConfirm>
 
       {dialog === 'reject' && (
@@ -141,7 +142,7 @@ export default function ModerationAction({selectedRegistrations, onDone}) {
         onClose={() => setDialog(null)}
       >
         {/* same text as core */}
-        {Translate.string('Do you really want to reset the selected registrations?')}
+        <Translate>Do you really want to reset the selected registrations?</Translate>
       </RequestConfirm>
     </>
   );

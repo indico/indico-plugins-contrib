@@ -45,6 +45,10 @@ class RegistrationListAggregatorPlugin(IndicoPlugin):
 
     def _category_sidemenu_items(self, sender, category, **kwargs):
         # the category management menu only shows to category managers, so no permission check is needed here
-        return SideMenuItem('registration_list_aggregator', _('Registrations'),
-                            url_for_plugin('registration_list_aggregator.category_registrations', category),
-                            weight=40, icon='users')
+        return SideMenuItem(
+            'registration_list_aggregator',
+            _('Registrations'),
+            url_for_plugin('registration_list_aggregator.category_registrations', category),
+            weight=40,
+            icon='users',
+        )

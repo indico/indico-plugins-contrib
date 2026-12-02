@@ -1,0 +1,119 @@
+// This file is part of the third-party Indico plugins.
+// Copyright (C) 2026 CERN
+//
+// The third-party Indico plugins are free software; you can
+// redistribute them and/or modify them under the terms of the;
+// MIT License see the LICENSE file for more details.
+
+// Used through `styleName` in AllRegistrations.jsx: webpack gives these classes unique names. The markup of the
+// components the page uses (Semantic UI, react-virtualized) keeps its own class names, hence `:global(...)`.
+
+@use 'base/palette' as *;
+
+.toolbar {
+  display: flex;
+  justify-content: space-between; // columns button on the left, filters on the right
+  gap: 0.5em;
+  margin-top: 1.6em;
+
+  .toolbar-left {
+    display: flex;
+    align-items: center;
+    gap: 1em;
+
+    // a line between the joined buttons (Check-in | Moderation); Semantic's groups don't have one
+    :global(.ui.buttons) > :global(.button) + :global(.button) {
+      border-left: 1px solid $gray;
+    }
+  }
+
+  // The checkbox only displays the state; the click is handled by the whole menu item.
+  // Without this, Semantic's Checkbox grabs focus on mousedown, which closes the dropdown before the click.
+  :global(.menu) :global(.checkbox) {
+    pointer-events: none;
+  }
+
+  // Semantic's scrolling menu is quite short; show more columns at once but never more than half the screen
+  :global(.scrolling.dropdown) :global(.menu) {
+    max-height: 50vh !important;
+  }
+}
+
+// "Only 50 out of 300 registrations are selected. Select all 300 registrations." above the table
+.selection-message {
+  margin-top: 0.5em;
+  padding: 0.5em;
+  background-color: $light-gray;
+  text-align: center;
+}
+
+// While the next page loads the table is greyed out, so it's clear something is happening. Only after 0.2 s, so a
+// fast answer doesn't make it flicker; the clicks wait for the new rows.
+.table-wrapper {
+  transition: opacity 0.1s;
+
+  &.loading {
+    opacity: 0.5;
+    pointer-events: none;
+    transition: opacity 0.2s 0.2s;
+  }
+}
+
+// A loader for a request that may be fast: only shown if it's still loading after 0.5 s, so it doesn't blink
+.delayed-loader {
+  animation: delayed-appear 0s 0.5s both;
+}
+
+@keyframes delayed-appear {
+  from {
+    visibility: hidden;
+  }
+}
+
+// the page buttons in the middle, "Rows per page" on the right
+.pagination {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 2em;
+  margin-top: 1em;
+}
+
+// Mimics core's `table.i-table` (indico/web/client/styles/partials/_tables.scss)
+.table {
+  margin-top: 0.5em;
+
+  :global(.ReactVirtualized__Table__headerRow) {
+    background-color: $light-gray;
+    font-weight: bold;
+    text-transform: none;
+  }
+
+  :global(.ReactVirtualized__Table__row) {
+    border-top: 1px solid $pastel-gray;
+
+    &:hover {
+      background-color: $light-blue;
+      transition: background-color 0.2s;
+    }
+  }
+
+  :global(.ReactVirtualized__Table__Grid) {
+    border-bottom: 1px solid $pastel-gray;
+    outline: none;
+  }
+
+  :global(.ReactVirtualized__Table__headerColumn),
+  :global(.ReactVirtualized__Table__rowColumn) {
+    margin: 0;
+    padding: 5px 3px;
+
+    &:first-of-type {
+      margin-left: 0;
+    }
+  }
+
+  :global(.ReactVirtualized__Table__headerColumn) {
+    padding: 10px 5px;
+  }
+}
