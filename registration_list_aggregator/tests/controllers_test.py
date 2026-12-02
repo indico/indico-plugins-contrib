@@ -44,7 +44,7 @@ def login(test_client):
 )
 @pytest.mark.parametrize('url', EVENT_URLS)
 def test_event_access(dummy_event, create_user, login, test_client, permission, status, url):
-    user = create_user(2)
+    user = create_user(420)
     if permission == 'full':
         dummy_event.update_principal(user, full_access=True)
     elif permission:
@@ -63,7 +63,7 @@ def test_event_access(dummy_event, create_user, login, test_client, permission, 
 )
 @pytest.mark.parametrize('url', CATEGORY_URLS)
 def test_category_access(dummy_category, dummy_event, create_user, login, test_client, manager, status, url):
-    user = create_user(2)
+    user = create_user(420)
     if manager == 'category':
         dummy_category.update_principal(user, full_access=True)
     elif manager == 'event':
@@ -75,14 +75,14 @@ def test_category_access(dummy_category, dummy_event, create_user, login, test_c
 def test_category_includes_subcategories(
     dummy_category, create_category, create_event, create_regform, create_reg, create_user, login, test_client, db
 ):
-    manager = create_user(2)
+    manager = create_user(420)
     dummy_category.update_principal(manager, full_access=True)
-    subcategory = create_category(43, parent=dummy_category)
-    other_category = create_category(44)
-    create_reg(create_regform(create_event(1, title='Here', category=dummy_category)), 'Alice')
-    create_reg(create_regform(create_event(2, title='In a subcategory', category=subcategory)), 'Bob')
-    create_reg(create_regform(create_event(3, title='Elsewhere', category=other_category)), 'Carol')
-    deleted_event = create_event(4, title='Deleted', category=dummy_category)
+    subcategory = create_category(parent=dummy_category)
+    other_category = create_category()
+    create_reg(create_regform(create_event(title='Here', category=dummy_category)), 'Alice')
+    create_reg(create_regform(create_event(title='In a subcategory', category=subcategory)), 'Bob')
+    create_reg(create_regform(create_event(title='Elsewhere', category=other_category)), 'Carol')
+    deleted_event = create_event(title='Deleted', category=dummy_category)
     create_reg(create_regform(deleted_event), 'Dave')
     deleted_event.is_deleted = True
     db.session.flush()
@@ -137,8 +137,7 @@ def test_pages_render(dummy_event, dummy_category, dummy_user, login, test_clien
 
 
 def test_category_breadcrumbs(dummy_category, create_category, dummy_user, login, test_client):
-    """The parent categories in the breadcrumbs open their own Registrations page (core's management pages do it)."""
-    subcategory = create_category(43, title='Sub', parent=dummy_category)
+    subcategory = create_category(title='Sub', parent=dummy_category)
     dummy_category.update_principal(dummy_user, full_access=True)
     login(dummy_user)
     page = test_client.get(f'/category/{subcategory.id}/manage/registrations/').text

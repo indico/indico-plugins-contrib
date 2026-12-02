@@ -31,10 +31,10 @@ LIST_ARGS = FILTER_ARGS | {
 
 
 def _get_category_events(category):
-    """Return the events of the category and of all its subcategories, the newest first."""
+    """Return the events of the category and its subcategories that have a registration form, the newest first."""
     return (
         Event.query
-        .filter(Event.category_chain_overlaps(category.id), ~Event.is_deleted)
+        .filter(Event.category_chain_overlaps(category.id), ~Event.is_deleted, Event.registration_forms.any())
         .order_by(Event.start_dt.desc())
         .all()
     )
@@ -56,7 +56,7 @@ class RHAllRegistrationsData(RHManageRegFormsBase):
         return jsonify(
             registrations_list.get_rows(
                 parse_filter_args(filters),
-                search.strip(),
+                search,
                 sort,
                 descending=(direction == 'desc'),
                 page=page,
@@ -78,7 +78,7 @@ class RHAllRegistrationsSelection(RHManageRegFormsBase):
     @use_kwargs(FILTER_ARGS, location='query')
     def _process(self, filters, search):
         registrations_list = AllRegistrationsList([self.event], session.user)
-        return jsonify(registrations_list.get_selection(parse_filter_args(filters), search.strip()))
+        return jsonify(registrations_list.get_selection(parse_filter_args(filters), search))
 
 
 class RHCategoryRegistrations(RHManageCategoryBase):
@@ -99,7 +99,7 @@ class RHCategoryRegistrationsData(RHManageCategoryBase):
         return jsonify(
             registrations_list.get_rows(
                 parse_filter_args(filters),
-                search.strip(),
+                search,
                 sort,
                 descending=(direction == 'desc'),
                 page=page,
@@ -121,4 +121,4 @@ class RHCategoryRegistrationsSelection(RHManageCategoryBase):
     @use_kwargs(FILTER_ARGS, location='query')
     def _process(self, filters, search):
         registrations_list = AllRegistrationsList(_get_category_events(self.category), session.user)
-        return jsonify(registrations_list.get_selection(parse_filter_args(filters), search.strip()))
+        return jsonify(registrations_list.get_selection(parse_filter_args(filters), search))

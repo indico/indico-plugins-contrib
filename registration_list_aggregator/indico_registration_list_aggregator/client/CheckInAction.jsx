@@ -34,7 +34,7 @@ export default function CheckInAction({selectedRegistrations, onDone}) {
         flag: newCheckedIn ? '1' : '0',
       });
     } catch (error) {
-      handleAxiosError(error); // shows Indico's error dialog
+      handleAxiosError(error);
     }
     await onDone();
     setRunning(false);
