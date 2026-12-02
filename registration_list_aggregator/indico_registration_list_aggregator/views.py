@@ -8,7 +8,6 @@
 from indico.core.plugins import WPJinjaMixinPlugin
 from indico.modules.categories.views import WPCategoryManagement
 from indico.modules.events.registration.views import WPManageRegistration
-from indico.web.flask.util import url_for
 
 
 class WPAllRegistrations(WPJinjaMixinPlugin, WPManageRegistration):
@@ -16,8 +15,4 @@ class WPAllRegistrations(WPJinjaMixinPlugin, WPManageRegistration):
 
 
 class WPCategoryRegistrations(WPJinjaMixinPlugin, WPCategoryManagement):
-    def _get_parent_category_breadcrumb_url(self, category, management=False):
-        # the breadcrumb's parent categories open this same page for them, instead of their "Content" page
-        if not management:
-            return category.url
-        return url_for('plugin_registration_list_aggregator.category_registrations', category)
+    pass

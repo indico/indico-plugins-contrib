@@ -6,52 +6,129 @@
 # MIT License see the LICENSE file for more details.
 
 from flask import jsonify, session
+from webargs import fields, validate
 
 from indico.modules.categories.controllers.base import RHManageCategoryBase
 from indico.modules.events import Event
 from indico.modules.events.registration.controllers.management import RHManageRegFormsBase
+from indico.web.args import use_kwargs
 
-from indico_registration_list_aggregator.lists import AllRegistrationsList
+from indico_registration_list_aggregator.lists import AllRegistrationsList, parse_filter_args
 from indico_registration_list_aggregator.views import WPAllRegistrations, WPCategoryRegistrations
 
 
-class RHAllRegistrations(RHManageRegFormsBase):
-    """The page with the list of all registrations of the event.
+# the page sizes the page offers ("Rows per page")
+PAGE_SIZES = (25, 50, 100, 200)
+# what the page sends to say which registrations it wants: the selected filter options (``filter=state=complete``,
+# once per selected option) and the text of the search box (``q``)
+FILTER_ARGS = {
+    'filters': fields.List(fields.Str(), data_key='filter', load_default=lambda: []),
+    'search': fields.Str(data_key='q', load_default=''),
+}
+# ... and for the list itself also the column to sort by and the page to show
+LIST_ARGS = FILTER_ARGS | {
+    'sort': fields.Str(load_default='friendly_id'),
+    'direction': fields.Str(load_default='asc', validate=validate.OneOf(['asc', 'desc'])),
+    'page': fields.Int(load_default=1, validate=validate.Range(min=1)),
+    'per_page': fields.Int(load_default=50, validate=validate.OneOf(PAGE_SIZES)),
+}
 
-    It is rendered without the registrations, which the page loads from `RHAllRegistrationsData` right after.
-    """
+
+def _get_category_events(category):
+    """Return the events of the category and of all its subcategories, the newest first."""
+    # events whose chain of parent categories contains the category; no per-event permission check is needed:
+    # a category manager manages every event inside it
+    return (
+        Event.query
+        .filter(Event.category_chain_overlaps(category.id), ~Event.is_deleted)
+        .order_by(Event.start_dt.desc())
+        .all()
+    )
+
+
+class RHAllRegistrations(RHManageRegFormsBase):
+    """Display the list of all the registrations of the event."""
 
     def _process(self):
+        # without the registrations: the page loads them right after (RHAllRegistrationsData, ...Columns)
         return WPAllRegistrations.render_template('all_registrations.html', self.event)
 
 
 class RHAllRegistrationsData(RHManageRegFormsBase):
-    """The list's data as JSON: loaded by the page when it opens, and again after an action (e.g. check-in)."""
+    """Return one page of the event's registrations matching the filters, as JSON."""
+
+    @use_kwargs(LIST_ARGS, location='query')
+    def _process(self, filters, search, sort, direction, page, per_page):
+        # loaded when the page opens, when the filters, the sort or the page change, and after an action
+        registrations_list = AllRegistrationsList([self.event], session.user)
+        return jsonify(
+            registrations_list.get_rows(
+                parse_filter_args(filters),
+                search.strip(),
+                sort,
+                descending=(direction == 'desc'),
+                page=page,
+                per_page=per_page,
+            )
+        )
+
+
+class RHAllRegistrationsColumns(RHManageRegFormsBase):
+    """Return the columns and the filter options of the event's list, as JSON."""
 
     def _process(self):
-        return jsonify(AllRegistrationsList([self.event], session.user).get_data())
+        return jsonify(AllRegistrationsList([self.event], session.user).get_columns())
+
+
+class RHAllRegistrationsSelection(RHManageRegFormsBase):
+    """Return every registration of the event matching the filters, for "select all"."""
+
+    @use_kwargs(FILTER_ARGS, location='query')
+    def _process(self, filters, search):
+        registrations_list = AllRegistrationsList([self.event], session.user)
+        return jsonify(registrations_list.get_selection(parse_filter_args(filters), search.strip()))
 
 
 class RHCategoryRegistrations(RHManageCategoryBase):
-    """The page with the registrations of every event in a category and its subcategories.
-
-    It is rendered without the registrations, which the page loads from `RHCategoryRegistrationsData` right after.
-    """
+    """Display the list of the registrations of the category and its subcategories."""
 
     def _process(self):
+        # without the registrations: the page loads them right after (RHCategoryRegistrationsData, ...Columns);
         # 'registration_list_aggregator' is the menu item to highlight (see plugin.py)
-        return WPCategoryRegistrations.render_template('category_registrations.html', self.category,
-                                                       'registration_list_aggregator')
+        return WPCategoryRegistrations.render_template(
+            'category_registrations.html', self.category, 'registration_list_aggregator'
+        )
 
 
 class RHCategoryRegistrationsData(RHManageCategoryBase):
-    """The list's data as JSON: loaded by the page when it opens, and again after an action."""
+    """Return one page of the category's registrations matching the filters, as JSON."""
+
+    @use_kwargs(LIST_ARGS, location='query')
+    def _process(self, filters, search, sort, direction, page, per_page):
+        registrations_list = AllRegistrationsList(_get_category_events(self.category), session.user)
+        return jsonify(
+            registrations_list.get_rows(
+                parse_filter_args(filters),
+                search.strip(),
+                sort,
+                descending=(direction == 'desc'),
+                page=page,
+                per_page=per_page,
+            )
+        )
+
+
+class RHCategoryRegistrationsColumns(RHManageCategoryBase):
+    """Return the columns and the filter options of the category's list, as JSON."""
 
     def _process(self):
-        # events whose chain of parent categories contains this one, i.e. in it or in any of its subcategories;
-        # no per-event permission check is needed: a category manager manages every event inside it
-        events = (Event.query
-                  .filter(Event.category_chain_overlaps(self.category.id), ~Event.is_deleted)
-                  .order_by(Event.start_dt.desc())
-                  .all())
-        return jsonify(AllRegistrationsList(events, session.user).get_data())
+        return jsonify(AllRegistrationsList(_get_category_events(self.category), session.user).get_columns())
+
+
+class RHCategoryRegistrationsSelection(RHManageCategoryBase):
+    """Return every registration of the category matching the filters, for "select all"."""
+
+    @use_kwargs(FILTER_ARGS, location='query')
+    def _process(self, filters, search):
+        registrations_list = AllRegistrationsList(_get_category_events(self.category), session.user)
+        return jsonify(registrations_list.get_selection(parse_filter_args(filters), search.strip()))

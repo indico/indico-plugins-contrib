@@ -8,7 +8,9 @@
     <div id="all-registrations"></div>
     <script>
         setupAllRegistrations(document.querySelector('#all-registrations'), {{ {
-            'dataUrl': url_for_plugin('registration_list_aggregator.all_registrations_data', event),
+            'dataUrl': url_for_plugin('.api_all_registrations', event),
+            'columnsUrl': url_for_plugin('.api_all_registrations_columns', event),
+            'selectionUrl': url_for_plugin('.api_all_registrations_selection', event),
         } | tojson }});
     </script>
 {% endblock %}

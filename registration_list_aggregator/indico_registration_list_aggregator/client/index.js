@@ -11,10 +11,9 @@ import ReactDOM from 'react-dom';
 import AllRegistrations from './AllRegistrations';
 
 import 'react-virtualized/styles.css';
-import './style.scss';
 
 // Called from the Jinja templates (all_registrations.html, category_registrations.html) with the element to
-// render into and the component's props: {dataUrl, multiEvent}
+// render into and the component's props: {dataUrl, columnsUrl, selectionUrl, multiEvent}
 window.setupAllRegistrations = function setupAllRegistrations(elem, props) {
   ReactDOM.render(<AllRegistrations {...props} />, elem);
 };

@@ -77,9 +77,9 @@ export default function CheckInAction({selectedRegistrations, onDone}) {
         onClose={() => setConfirmingReset(false)}
       >
         {/* same warning as core */}
-        {Translate.string(
-          'Are you sure you want to reset the check-in info? The original check-in time will be lost.'
-        )}
+        <Translate>
+          Are you sure you want to reset the check-in info? The original check-in time will be lost.
+        </Translate>
       </RequestConfirm>
     </>
   );

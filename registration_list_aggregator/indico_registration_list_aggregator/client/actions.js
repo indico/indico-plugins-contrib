@@ -47,8 +47,8 @@ export function postPerForm(registrations, urlFunc, fields = {}) {
  * (Semantic's CSS makes disabled items ignore the mouse), which would close the dropdown. Clicks on enabled
  * items have the item as target and still close it.
  */
-export function keepOpenOnDisabledClick(e) {
-  if (e.target === e.currentTarget) {
-    e.stopPropagation();
+export function keepOpenOnDisabledClick(evt) {
+  if (evt.target === evt.currentTarget) {
+    evt.stopPropagation();
   }
 }
