@@ -21,7 +21,6 @@
     align-items: center;
     gap: 1em;
 
-  
     :global(.ui.buttons) > :global(.button) + :global(.button) {
       border-left: 1px solid $gray;
     }
@@ -30,7 +29,7 @@
   :global(.menu) :global(.checkbox) {
     pointer-events: none;
   }
-  
+
   :global(.scrolling.dropdown) :global(.menu) {
     max-height: 50vh !important;
   }
