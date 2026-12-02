@@ -39,8 +39,6 @@ def login(test_client):
         (None, 403),
         ('registration', 200),
         ('full', 200),
-        # can moderate some registrations (e.g. a focal point) but doesn't manage the registrations: like core's
-        # "Registration" management page, this list needs the `registration` permission
         ('registration_moderation', 403),
     ),
 )
@@ -59,7 +57,7 @@ def test_event_access(dummy_event, create_user, login, test_client, permission, 
     ('manager', 'status'),
     (
         (None, 403),
-        ('event', 403),  # managing an event of the category isn't enough
+        ('event', 403),
         ('category', 200),
     ),
 )
@@ -106,7 +104,6 @@ def test_data_args(dummy_event, create_regform, create_reg, dummy_user, login, t
         create_reg(regform, name)
     login(dummy_user)
     url = f'/event/{dummy_event.id}/manage/registration/api/all-registrations'
-    # filters as `filter=<key>=<value>`, once per selected option
     resp = test_client.get(
         url,
         query_string=[
@@ -121,7 +118,6 @@ def test_data_args(dummy_event, create_regform, create_reg, dummy_user, login, t
     assert resp.json['total'] == 2
     resp = test_client.get(url + '/selection', query_string={'q': 'Alice'})
     assert [row['id'] for row in resp.json] == [regform.registrations[0].id]
-    # values the page never sends are rejected
     for args in ({'per_page': '7'}, {'page': '0'}, {'direction': 'up'}):
         assert test_client.get(url, query_string=args).status_code == 422
 

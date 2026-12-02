@@ -21,36 +21,25 @@ import {handleAxiosError} from 'indico/utils/axios';
 import {keepOpenOnDisabledClick, postPerForm} from './actions';
 import {Translate} from './i18n';
 
-// The "Moderation" menu of a form's registration list, for registrations from any number of forms.
-// Approve and reject only apply to pending registrations (core skips the others); reset puts registrations
-// back to pending (see `resettable`).
 export default function ModerationAction({selectedRegistrations, onDone}) {
   const [running, setRunning] = useState(false);
-  const [dialog, setDialog] = useState(null); // 'approve', 'reject', 'reset' or null
+  const [dialog, setDialog] = useState(null);
   const pending = selectedRegistrations.filter(r => r.state_name === 'pending');
-  // what core's reset actually changes: rejected/withdrawn go back to pending, and so do complete/unpaid ones,
-  // but only if their form has moderation enabled (without moderation there's no pending step to go back to)
   const resettable = selectedRegistrations.filter(
     r =>
       ['rejected', 'withdrawn'].includes(r.state_name) ||
       (['complete', 'unpaid'].includes(r.state_name) && r.form_moderation_enabled)
   );
-  // Registrations from moderated and unmoderated forms together: an action would silently skip some of them
-  // (e.g. reset only changes the moderated form's ones), which is misleading, so nothing is offered.
-  // A Set keeps unique values, so its size is 2 when both true and false are present.
   const mixedModeration =
     new Set(selectedRegistrations.map(r => r.form_moderation_enabled)).size > 1;
 
-  // registrations: the ones to send; urlFunc: core's URL builder for the action; fields: extra form fields
   const run = async (registrations, urlFunc, fields) => {
     setRunning(true);
     try {
       await postPerForm(registrations, urlFunc, fields);
     } catch (error) {
-      handleAxiosError(error); // shows Indico's error dialog
+      handleAxiosError(error);
     }
-    // reload even if a form failed: the other forms may have changed. The spinner (and the dialog) stay until
-    // the rows are fresh, otherwise the old values would show for a moment (about 2 s on a big category page).
     await onDone();
     setRunning(false);
     setDialog(null);
@@ -93,7 +82,6 @@ export default function ModerationAction({selectedRegistrations, onDone}) {
         requestFunc={() => run(pending, approveURL)}
         onClose={() => setDialog(null)}
       >
-        {/* same text as core */}
         <Translate>
           Do you really want to approve the selected registrations? This will trigger a notification
           email for each registrant.
@@ -101,18 +89,16 @@ export default function ModerationAction({selectedRegistrations, onDone}) {
       </RequestConfirm>
 
       {dialog === 'reject' && (
-        // the same fields as core's reject dialog (RejectRegistrantsForm)
         <FinalModalForm
           id="reject-registrations"
           header={Translate.string('Reject registrations')}
           submitLabel={Translate.string('Reject')}
-          disabledUntilChange={false} // the reason is optional, so the form can be submitted as it is
+          disabledUntilChange={false}
           initialValues={{rejection_reason: '', attach_rejection_reason: false}}
           onClose={() => setDialog(null)}
           onSubmit={values =>
             run(pending, rejectURL, {
               rejection_reason: values.rejection_reason || '',
-              // a WTForms checkbox is "on" when the field is sent at all, so only send it when ticked
               ...(values.attach_rejection_reason ? {attach_rejection_reason: 'y'} : {}),
               submitted: '1', // core's form only processes the submission when this field is present
             })
@@ -141,7 +127,6 @@ export default function ModerationAction({selectedRegistrations, onDone}) {
         requestFunc={() => run(resettable, resetURL)}
         onClose={() => setDialog(null)}
       >
-        {/* same text as core */}
         <Translate>Do you really want to reset the selected registrations?</Translate>
       </RequestConfirm>
     </>
@@ -150,5 +135,5 @@ export default function ModerationAction({selectedRegistrations, onDone}) {
 
 ModerationAction.propTypes = {
   selectedRegistrations: PropTypes.arrayOf(PropTypes.object).isRequired,
-  onDone: PropTypes.func.isRequired, // called after the action, to reload the list
+  onDone: PropTypes.func.isRequired,
 };

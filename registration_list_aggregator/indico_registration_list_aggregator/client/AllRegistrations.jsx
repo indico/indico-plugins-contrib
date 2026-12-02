@@ -22,9 +22,6 @@ import ModerationAction from './ModerationAction';
 
 import './AllRegistrations.module.scss';
 
-// Cell renderers shared by several columns
-// A date the server sends in ISO format, shown in the registration's event timezone and in the user's Indico
-// language (read like core's date picker does, ind_date_picker.js), e.g. "18 Nov 2026, 10:33"
 const dateCell = ({cellData, rowData}) =>
   cellData
     ? new Intl.DateTimeFormat(document.documentElement.dataset.canonicalLocale, {
@@ -85,7 +82,7 @@ const COLUMNS = [
     label: Translate.string('Tags'),
     width: 200,
     flexGrow: 1,
-    disableSort: true, // a list of tags has no obvious order to sort by
+    disableSort: true,
     cellRenderer: ({cellData}) =>
       cellData.map(tag => (
         <span key={tag.title} className={`ui label ${tag.color}`}>
@@ -93,7 +90,6 @@ const COLUMNS = [
         </span>
       )),
   },
-  // the server sorts, and it can't sort on these: they're computed in Python (lists.py, `_sort_query`)
   {key: 'price', label: Translate.string('Price'), width: 100, disableSort: true},
   {key: 'created_by', label: Translate.string('Created by'), width: 160, flexGrow: 1},
   {
@@ -108,7 +104,7 @@ const COLUMNS = [
     width: 180,
     cellRenderer: dateCell,
   },
-  {key: 'visibility', label: Translate.string('Visibility'), width: 140, disableSort: true}, // like price
+  {key: 'visibility', label: Translate.string('Visibility'), width: 140, disableSort: true},
   {key: 'consent_to_publish', label: Translate.string('Consent to publish'), width: 140},
   {
     key: 'participant_hidden',
@@ -139,13 +135,9 @@ const DEFAULT_COLUMNS = [
   'tags',
 ];
 
-// Can't be hidden: together they identify a registration. The ID is only unique within its event (every event
-// has a #1), so on the category page the event is needed next to it; the form and the name say at a glance which
-// form it is and who registered.
 const FIXED_COLUMNS = ['friendly_id', 'full_name', 'event_title', 'form_title'];
 
 // Headers of the column groups in the Columns menu; each form's own columns are under the form's title
-// (on the category page, under the event's title)
 const GROUP_HEADERS = {
   general: Translate.string('General'),
   personal_data: Translate.string('Personal data'),
@@ -193,7 +185,7 @@ const collator = new Intl.Collator(undefined, {numeric: true, sensitivity: 'base
 // (without an internal name, so separate columns) ends up together, with the form's title to tell them apart,
 // e.g. "Arrival (Registration)", "Arrival (Workshop)". Unique labels are left as they are.
 function sortEventGroup(group) {
-  const counts = _.countBy(group.items, 'label'); // {Arrival: 2, Diet: 1}
+  const counts = _.countBy(group.items, 'label');
   group.items.forEach(item => {
     if (counts[item.label] > 1) {
       item.label = `${item.label} (${item.formTitle})`;
@@ -202,7 +194,6 @@ function sortEventGroup(group) {
   group.items.sort((a, b) => collator.compare(a.label, b.label));
 }
 
-// The form's title, plus its event's on the category page: form titles (e.g. "Registration") repeat across events
 function formName({form_title: formTitle, event_title: eventTitle}, multiEvent) {
   return multiEvent ? `${formTitle} – ${eventTitle}` : formTitle;
 }
@@ -231,8 +222,8 @@ function buildFilterMenus(filterOptions, columns, multiEvent) {
       text: Translate.string('Participant hidden'),
       options: yesNoOptions,
     },
-    {key: 'tags_present', text: Translate.string('Has tags'), options: tags}, // any of the selected tags
-    {key: 'tags_absent', text: Translate.string('Does not have tags'), options: tags}, // none of them
+    {key: 'tags_present', text: Translate.string('Has tags'), options: tags},
+    {key: 'tags_absent', text: Translate.string('Does not have tags'), options: tags},
     {key: 'receipts', text: Translate.string('Has documents'), options: yesNoOptions},
     // one per form field that can be filtered (choices, checkboxes, country...); the server merges the
     // options of the fields sharing the column by caption
@@ -258,10 +249,8 @@ function filterArgs(filters) {
   );
 }
 
-// The "Rows per page" choices; the server accepts the same ones (PAGE_SIZES in controllers.py)
 const PAGE_SIZES = [25, 50, 100, 200];
 
-// Nothing selected. `all` is null, or every registration matching the filters once "select them all" was used.
 const NO_SELECTION = {ids: new Set(), all: null};
 
 // The page: it is rendered without data, so it appears right away. Then it loads the columns and filter options
@@ -274,7 +263,7 @@ export default function AllRegistrations({dataUrl, columnsUrl, selectionUrl, mul
     filters: {},
     search: '',
     sortBy: 'friendly_id',
-    sortDirection: SortDirection.ASC, // react-virtualized's 'ASC' or 'DESC'
+    sortDirection: SortDirection.ASC,
     page: 1,
     perPage: 50,
   });
@@ -283,30 +272,23 @@ export default function AllRegistrations({dataUrl, columnsUrl, selectionUrl, mul
 
   // Like the paginated list of a category's events: any change of what is shown goes back to the first page and
   // clears the selection, so only rows on screen are ever selected. `changes` can set `page` itself.
-  // (useCallback keeps the same function between renders, so the effect below doesn't run again for nothing.)
   const changeQuery = useCallback(changes => {
     setQuery(previous => ({...previous, page: 1, ...changes}));
     setSelection(NO_SELECTION);
   }, []);
 
-  // the server gets the search text only once the user stopped typing for a moment, not one request per key
   useEffect(() => {
     const timer = setTimeout(() => changeQuery({search: searchText.trim()}), 300);
-    return () => clearTimeout(timer); // typing again within 300 ms cancels the previous timer
+    return () => clearTimeout(timer);
   }, [searchText, changeQuery]);
 
-  // the form field and plugin columns and the options of the filters
   const {
     lastData: columnsData,
     error: columnsError,
     reFetch: reFetchColumns,
   } = useIndicoAxios(columnsUrl);
 
-  // the filters and the search, as the query args the server reads (also for "select them all")
   const filterParams = {filter: filterArgs(query.filters), q: query.search};
-  // One page of the rows matching the filters, sorted: the hook fetches it again whenever `params` change.
-  // `lastData` keeps the previous page while a request runs, so the list stays on screen instead of being
-  // replaced by the loader after every change or action.
   const {lastData, error, loading, reFetch} = useIndicoAxios({
     url: dataUrl,
     params: {
@@ -318,8 +300,6 @@ export default function AllRegistrations({dataUrl, columnsUrl, selectionUrl, mul
     },
   });
 
-  // An action can make rows disappear (e.g. approving everyone on the last page of the "Pending" filter):
-  // when the page is empty but there are rows, show the last page that has some.
   useEffect(() => {
     if (lastData && !lastData.registrations.length && lastData.total && query.page > 1) {
       setQuery(previous => ({...previous, page: Math.ceil(lastData.total / previous.perPage)}));
@@ -335,7 +315,6 @@ export default function AllRegistrations({dataUrl, columnsUrl, selectionUrl, mul
       handleAxiosError(err);
       return;
     }
-    // none left (e.g. after an action, the selected ones don't match the filters anymore): nothing selected
     setSelection(
       response.data.length
         ? {ids: new Set(response.data.map(r => r.id)), all: response.data}
@@ -343,8 +322,6 @@ export default function AllRegistrations({dataUrl, columnsUrl, selectionUrl, mul
     );
   };
 
-  // for the actions: they wait for it, so their spinner only stops once the rows are fresh. The columns too:
-  // an action can add a state or a tag to the filter options (e.g. "Pending" after a reset).
   const reload = async () => {
     try {
       await Promise.all([reFetch(), reFetchColumns()]);
@@ -352,16 +329,16 @@ export default function AllRegistrations({dataUrl, columnsUrl, selectionUrl, mul
       // the hook already shows the error dialog; the list keeps the previous rows
     }
     if (selection.all) {
-      await selectAllMatching(); // their states changed (e.g. checked in)
+      await selectAllMatching();
     }
   };
 
   if (!lastData || !columnsData) {
-    // first load; if it failed, the hook showed the error and there is nothing to show
     return error || columnsError ? null : (
       <Loader active inline="centered" styleName="delayed-loader" style={{marginTop: '3em'}} />
     );
   }
+
   return (
     <RegistrationList
       registrations={lastData.registrations}
@@ -383,17 +360,16 @@ export default function AllRegistrations({dataUrl, columnsUrl, selectionUrl, mul
 }
 
 AllRegistrations.propTypes = {
-  dataUrl: PropTypes.string.isRequired, // where the rows are loaded (and reloaded after an action) from
-  columnsUrl: PropTypes.string.isRequired, // where the columns and the filter options are loaded from
-  selectionUrl: PropTypes.string.isRequired, // where "select them all" gets every matching registration from
-  multiEvent: PropTypes.bool, // true on the category page: rows from several events
+  dataUrl: PropTypes.string.isRequired,
+  columnsUrl: PropTypes.string.isRequired,
+  selectionUrl: PropTypes.string.isRequired,
+  multiEvent: PropTypes.bool,
 };
 
 AllRegistrations.defaultProps = {
   multiEvent: false,
 };
 
-// The toolbar and the table, for the rows loaded by AllRegistrations
 function RegistrationList({
   registrations,
   total,
@@ -410,32 +386,25 @@ function RegistrationList({
   multiEvent,
   onReload,
 }) {
-  // useMemo(fn, deps) runs fn on the first render and then only when something in deps changes; otherwise it
-  // returns the previous result. Toggling a column or ticking a row re-renders this component, and without it
-  // the columns, the filter menus and the selection would all be rebuilt every time.
-
-  // the fixed columns, without the Event one on an event's page
   const staticColumns = useMemo(
     () =>
       COLUMNS.filter(column => multiEvent || !column.multiEventOnly).map(
-        ({multiEventOnly, ...column}) => column // `multiEventOnly` isn't a prop of <Column>
+        ({multiEventOnly, ...column}) => column
       ),
     [multiEvent]
   );
-  // the fixed columns + the form field and plugin columns, which come from the server
   const columns = useMemo(
     () => [
       ...staticColumns,
       ...dynamicColumns.map(column => ({
         key: column.key,
         filterCaptions: column.filter_options,
-        // in the menu the form's header says which form it is from, in the table the label has to
         label: column.form_title
           ? `${column.label} (${formName(column, multiEvent)})`
           : column.label,
         width: 160,
         flexGrow: 1,
-        disableSort: true, // the server sorts, and it can't sort on form field or plugin columns
+        disableSort: true,
       })),
     ],
     [staticColumns, dynamicColumns, multiEvent]
@@ -451,8 +420,6 @@ function RegistrationList({
     [filterOptions, columns, multiEvent]
   );
 
-  // What the actions act on: the ticked rows of this page, or after "select them all" every registration
-  // matching the filters (the server sent them, with what the actions need).
   const selectedRegistrations = useMemo(
     () => selection.all || registrations.filter(r => selection.ids.has(r.id)),
     [registrations, selection]
@@ -461,18 +428,14 @@ function RegistrationList({
     registrations.length > 0 && registrations.every(r => selection.ids.has(r.id));
   const pageCount = Math.ceil(total / query.perPage);
 
-  // Same rule as core's list: offer moderation only if a form is moderated or someone is still pending (e.g.
-  // moderation was switched off later). Checked on the whole list (the server's filter options), not on the
-  // page or the selection, so the button doesn't appear and disappear while paging or ticking rows.
   const showModeration =
     filterOptions.forms.some(form => form.moderation_enabled) ||
     filterOptions.states.some(state => state.value === 'pending');
-  // only on an event's page: check-in happens at one event's venue, not across a category
+
   const showCheckIn = !multiEvent;
 
-  // a row's checkbox; after "select them all", unticking a row goes back to this page's rows minus that one
   const toggleRow = id => {
-    const ids = new Set(selection.all ? registrations.map(r => r.id) : selection.ids); // new Set: React sees it
+    const ids = new Set(selection.all ? registrations.map(r => r.id) : selection.ids);
     if (ids.has(id)) {
       ids.delete(id);
     } else {
@@ -481,14 +444,12 @@ function RegistrationList({
     onChangeSelection({ids, all: null});
   };
 
-  // the header checkbox: select every row of the page, or nothing if they are all selected already
   const toggleAll = () => {
     onChangeSelection(
       pageSelected ? NO_SELECTION : {ids: new Set(registrations.map(r => r.id)), all: null}
     );
   };
 
-  // a link inside the selection message, like the category's list of events
   const selectionLink = (content, onClick) => (
     <a
       href="#"
@@ -503,7 +464,7 @@ function RegistrationList({
 
   // The page controls are below the table: after using them, show the top of the table again (only if it's
   // scrolled out of view), instead of leaving the user at the bottom of the new page.
-  const tableRef = useRef(null); // like document.querySelector, but for this component's own element
+  const tableRef = useRef(null);
   const changePage = changes => {
     onChangeQuery(changes);
     if (tableRef.current.getBoundingClientRect().top < 0) {
@@ -514,8 +475,8 @@ function RegistrationList({
   const toggleColumn = key => {
     setVisibleColumns(
       visibleColumns.includes(key)
-        ? visibleColumns.filter(visibleKey => visibleKey !== key) // hide it
-        : [...visibleColumns, key] // show it
+        ? visibleColumns.filter(visibleKey => visibleKey !== key)
+        : [...visibleColumns, key]
     );
   };
 
@@ -524,8 +485,6 @@ function RegistrationList({
       <div styleName="toolbar">
         <div styleName="toolbar-left">
           <Dropdown text={Translate.string('Columns')} button scrolling>
-            {/* stopping clicks here keeps the menu open, so several columns can be toggled and clicking a
-              header or divider doesn't close it either */}
             <Dropdown.Menu onClick={evt => evt.stopPropagation()}>
               {menuGroups.map((group, index) => (
                 <React.Fragment key={group.id}>
@@ -542,8 +501,6 @@ function RegistrationList({
               ))}
             </Dropdown.Menu>
           </Dropdown>
-          {/* one joined bar of buttons, like the group core's registration list puts these two in; left out
-            when it would be empty, otherwise the toolbar adds a gap for it */}
           {(showCheckIn || showModeration) && (
             <Button.Group>
               {showCheckIn && (
@@ -566,10 +523,8 @@ function RegistrationList({
               </PluralTranslate>
             </span>
           )}
-          {/* the rows shown are the previous ones until the server answers (e.g. after picking a filter) */}
           {loading && <Loader active inline size="tiny" styleName="delayed-loader" />}
         </div>
-        {/* controlled: ListFilter only shows the menus and the search box, the server filters */}
         <ListFilter
           list={registrations}
           filterOptions={filterMenus}
@@ -579,7 +534,6 @@ function RegistrationList({
           onChangeSearchText={onChangeSearchText}
         />
       </div>
-      {/* like the category's list of events: once the whole page is ticked, offer every matching registration */}
       {pageSelected && total > registrations.length && (
         <div styleName="selection-message">
           {selection.all ? (
@@ -623,7 +577,6 @@ function RegistrationList({
           )}
         </div>
       )}
-      {/* greyed out while the next page loads (after a short delay, see AllRegistrations.module.scss) */}
       <div styleName={loading ? 'table-wrapper loading' : 'table-wrapper'} ref={tableRef}>
         <WindowScroller>
           {({height, isScrolling, onChildScroll, scrollTop}) => (
@@ -641,11 +594,9 @@ function RegistrationList({
                   rowHeight={32}
                   rowCount={registrations.length}
                   rowGetter={({index}) => registrations[index]}
-                  // react-virtualized calls it with {sortBy, sortDirection}, the same keys as in `query`
                   sort={onChangeQuery}
                   sortBy={query.sortBy}
                   sortDirection={query.sortDirection}
-                  // not used by Table itself: a new object here makes it redraw the rows, so the checkboxes update
                   selection={selection}
                 >
                   <Column
@@ -678,7 +629,6 @@ function RegistrationList({
           )}
         </WindowScroller>
       </div>
-      {/* only what can change the view: no pages with one page, no page sizes when the smallest fits all */}
       {total > PAGE_SIZES[0] && (
         <div styleName="pagination">
           {pageCount > 1 && (
@@ -686,7 +636,6 @@ function RegistrationList({
               activePage={query.page}
               totalPages={pageCount}
               onPageChange={(evt, {activePage}) => changePage({page: Number(activePage)})}
-              // the arrows like the participant list's (ParticipantTable.tsx)
               ellipsisItem={null}
               boundaryRange={0}
               siblingRange={4}
@@ -713,21 +662,20 @@ function RegistrationList({
 }
 
 RegistrationList.propTypes = {
-  registrations: PropTypes.arrayOf(PropTypes.object).isRequired, // the rows of the current page
-  total: PropTypes.number.isRequired, // how many rows match the filters, on all the pages
+  registrations: PropTypes.arrayOf(PropTypes.object).isRequired,
+  total: PropTypes.number.isRequired,
   dynamicColumns: PropTypes.arrayOf(
     PropTypes.shape({
       key: PropTypes.string.isRequired,
       label: PropTypes.string.isRequired,
       group: PropTypes.oneOf(['personal_data', 'custom', 'form', 'other']).isRequired,
-      form_id: PropTypes.number, // only for the 'form' group
+      form_id: PropTypes.number,
       form_title: PropTypes.string,
-      event_id: PropTypes.number, // the form's event, also only for the 'form' group
+      event_id: PropTypes.number,
       event_title: PropTypes.string,
-      filter_options: PropTypes.arrayOf(PropTypes.string), // only for filterable fields
+      filter_options: PropTypes.arrayOf(PropTypes.string),
     })
   ).isRequired,
-  // the options of the filters that aren't form fields, with the values found in the whole list (lists.py)
   filterOptions: PropTypes.shape({
     events: PropTypes.arrayOf(PropTypes.shape({value: PropTypes.string, text: PropTypes.string})),
     forms: PropTypes.arrayOf(
@@ -744,26 +692,24 @@ RegistrationList.propTypes = {
       PropTypes.shape({value: PropTypes.string, text: PropTypes.string, color: PropTypes.string})
     ),
   }).isRequired,
-  // what the server was asked for (kept by AllRegistrations, since the request depends on it)
   query: PropTypes.shape({
-    filters: PropTypes.objectOf(PropTypes.object).isRequired, // ListFilter's selected options
+    filters: PropTypes.objectOf(PropTypes.object).isRequired,
     search: PropTypes.string.isRequired,
     sortBy: PropTypes.string.isRequired,
     sortDirection: PropTypes.oneOf([SortDirection.ASC, SortDirection.DESC]).isRequired,
     page: PropTypes.number.isRequired,
     perPage: PropTypes.number.isRequired,
   }).isRequired,
-  onChangeQuery: PropTypes.func.isRequired, // called with the keys of `query` that change
-  searchText: PropTypes.string.isRequired, // what the search box shows (`query.search` follows it)
+  onChangeQuery: PropTypes.func.isRequired,
+  searchText: PropTypes.string.isRequired,
   onChangeSearchText: PropTypes.func.isRequired,
-  // ticked rows of the page, and every matching registration after "select them all" (see NO_SELECTION)
   selection: PropTypes.shape({
     ids: PropTypes.instanceOf(Set).isRequired,
     all: PropTypes.arrayOf(PropTypes.object),
   }).isRequired,
   onChangeSelection: PropTypes.func.isRequired,
   onSelectAllMatching: PropTypes.func.isRequired,
-  loading: PropTypes.bool.isRequired, // a request for the rows is running
+  loading: PropTypes.bool.isRequired,
   multiEvent: PropTypes.bool.isRequired,
-  onReload: PropTypes.func.isRequired, // fetches the rows again (after an action)
+  onReload: PropTypes.func.isRequired,
 };

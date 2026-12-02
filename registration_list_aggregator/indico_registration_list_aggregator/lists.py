@@ -32,8 +32,6 @@ from indico.util.signals import named_objects_from_signal, values_from_signal
 from indico.web.flask.util import url_for
 
 
-# Personal data fields that get a column, in core's order. Email and picture are left out:
-# email already has its own column and a picture doesn't fit in a table cell.
 PERSONAL_DATA_COLUMNS = [
     PersonalDataType.title,
     PersonalDataType.first_name,
@@ -45,7 +43,6 @@ PERSONAL_DATA_COLUMNS = [
     PersonalDataType.country,
 ]
 PERSONAL_DATA_KEYS = [f'field:{pd_type.internal_name}' for pd_type in PERSONAL_DATA_COLUMNS]
-# A registration counts as paid when its transaction is in one of these states (core's `Registration.is_paid`)
 PAID_TRANSACTION_STATES = {TransactionStatus.successful, TransactionStatus.pending}
 
 
@@ -54,7 +51,6 @@ def _unique_titles(titles):
 
     The first spelling wins, so the label uses the title of the first form that has the field.
     """
-    # normalized title -> title as shown; dicts keep the order keys were added in
     unique = {}
     for title in titles:
         unique.setdefault(title.strip().casefold(), title.strip())
@@ -75,11 +71,8 @@ def _column_sort_key(column, form_positions):
     if column['group'] == 'personal_data':
         return (0, PERSONAL_DATA_KEYS.index(column['key']))
     if column['group'] == 'custom':
-        # sorted() is stable, so these keep the order of their forms
         return (1,)
     if column['group'] == 'form':
-        # plugins send their items in no particular order; sorting by label keeps "X: Type" next to
-        # "X: Affiliation", while fields keep their order in the form
         return (2, form_positions[column['form_id']], is_plugin, column['label'].lower() if is_plugin else '')
     return (3, column['label'].lower())
 
@@ -129,9 +122,6 @@ class AllRegistrationsList:
     """
 
     def __init__(self, events, user):
-        # Every form of every event, in event order and then in the order the event's forms were created, with
-        # their fields and the fields' settings (e.g. a field's choices, for the filters): two queries, instead of
-        # one per event, one per form and one per field.
         regforms = (
             RegistrationForm.query
             .filter(RegistrationForm.event_id.in_([event.id for event in events]), ~RegistrationForm.is_deleted)
@@ -140,28 +130,18 @@ class AllRegistrationsList:
             .all()
         )
         event_positions = {event.id: position for position, event in enumerate(events)}
-        self.regforms = sorted(regforms, key=lambda regform: event_positions[regform.event_id])  # keeps the id order
-        # form id -> the same restrictions core's registration list applies to the user's view of that form
-        # (e.g. focal points only see their own registrations), as SQL criteria
+        self.regforms = sorted(regforms, key=lambda regform: event_positions[regform.event_id])
         self._extra_criteria = {
             regform.id: values_from_signal(
                 signals.event.filter_registration_list.send(regform, user=user), as_list=True
             )
             for regform in self.regforms
         }
-        # field id -> field type implementation, see `_get_field_impl`
         self._field_impls = {}
-        # field id -> filter options of the field, see `_get_choices`
         self._choices = {}
-        # which column each field's answers go to (see `_get_field_columns`), both ways
-        # column key -> [fields]
         self._fields_by_column = {}
-        # field id -> column key
         self._column_by_field_id = {}
         for regform in self.regforms:
-            # in the order they appear in the form: `position` only counts within a section, so `active_fields`
-            # alone would mix the sections (all the 1st fields, then all the 2nd ones...); the section's id keeps
-            # its fields together even if two sections have the same position
             for field in sorted(regform.active_fields, key=attrgetter('parent.position', 'parent.id', 'position')):
                 if field.personal_data_type and field.personal_data_type not in PERSONAL_DATA_COLUMNS:
                     continue
@@ -194,9 +174,6 @@ class AllRegistrationsList:
         query = self._build_query().filter(*self._get_filter_criteria(filters, search))
         total = query.count()
         registrations, plugin_values = self._load_registrations(query, sort, descending, page, per_page)
-        # Rows only get the field/plugin columns they have a value for: with many forms most columns are empty in
-        # most rows (another form's fields), and sending them all made the data ~3x bigger. React treats a missing
-        # value as empty.
         rows = [
             {
                 **self._get_field_values(registration),
@@ -205,7 +182,6 @@ class AllRegistrationsList:
             }
             for registration in registrations
         ]
-        # total: the rows matching the filters, on all the pages
         return {'registrations': rows, 'total': total}
 
     def get_selection(self, filters, search):
@@ -252,17 +228,14 @@ class AllRegistrationsList:
         query = self._build_query()
         form_ids = {form_id for (form_id,) in query.with_entities(Registration.registration_form_id).distinct()}
         regforms = [regform for regform in self.regforms if regform.id in form_ids]
-        events = list(dict.fromkeys(regform.event for regform in regforms))  # unique, keeping the order
+        events = list(dict.fromkeys(regform.event for regform in regforms))
         states = sorted(state for (state,) in query.with_entities(Registration.state).distinct())
         consents = sorted(consent for (consent,) in query.with_entities(Registration.consent_to_publish).distinct())
-        # tags belong to an event, so the same title can come from several events: one option per title
         tags = dict(
             query.join(Registration.tags).with_entities(RegistrationTag.title, RegistrationTag.color).distinct()
         )
         return {
             'events': [{'value': str(event.id), 'text': event.title} for event in events],
-            # the page builds the text: on the category page it adds the event's title
-            # `moderation_enabled`: the page shows the Moderation button if any form of the whole list has it
             'forms': [
                 {
                     'value': str(regform.id),
@@ -308,19 +281,17 @@ class AllRegistrationsList:
         yes_no_criteria = {
             'checked_in': Registration.checked_in,
             'participant_hidden': Registration.participant_hidden,
-            'receipts': Registration.num_receipt_files > 0,  # what the "Has documents" column shows
+            'receipts': Registration.num_receipt_files > 0,
         }
         for key, criterion in yes_no_criteria.items():
             if (criterion := _yes_no_criterion(filters.get(key, []), criterion)) is not None:
                 criteria.append(criterion)
         for key, captions in filters.items():
-            # the fields of that column that can be filtered (none if `key` isn't a field column)
             if fields := [field for field in self._fields_by_column.get(key, []) if self._get_choices(field)]:
                 criteria.append(self._get_field_filter_criterion(fields, captions))
         if match := re.fullmatch(r'#(\d+)', search):
             criteria.append(Registration.friendly_id == int(match.group(1)))
         elif search:
-            # part of the name or of the email, ignoring case
             pattern = f'%{escape_like(search)}%'
             criteria.append(
                 db.or_(
@@ -350,7 +321,6 @@ class AllRegistrationsList:
                     )
                 )
             )
-        # no field has any of the captions (e.g. options of a field that was deleted meanwhile): nothing matches
         return db.or_(*field_criteria) if field_criteria else db.false()
 
     def _load_registrations(self, query, sort, descending, page, per_page):
@@ -358,20 +328,16 @@ class AllRegistrationsList:
 
         :return: a list of registrations and a {registration id: {column key: text}} dict
         """
-        # one query for all the forms, so the database sorts them all together and cuts the page out
         query = query.options(
             selectinload(Registration.tags),
-            # the answers, needed to compute the price
             selectinload(Registration.data)
             .joinedload(RegistrationData.field_data)
             .joinedload(RegistrationFormFieldData.field),
             selectinload(Registration.created_by),
-            selectinload(Registration.transaction),  # for the payment date
+            selectinload(Registration.transaction),
             undefer(Registration.num_receipt_files),
         )
         registrations = self._sort_query(query, sort, descending).offset((page - 1) * per_page).limit(per_page).all()
-        # plugins compute their columns for one form at a time, like in core's list of each form: only the forms
-        # with registrations on this page
         registrations_by_form = {}
         for registration in registrations:
             registrations_by_form.setdefault(registration.registration_form_id, []).append(registration)
@@ -380,10 +346,8 @@ class AllRegistrationsList:
             if not (form_registrations := registrations_by_form.get(regform.id)):
                 continue
             for key, item in self._get_plugin_items(regform):
-                cells = item.load_data(form_registrations)  # {registration: RegistrationListColumn}
-                # the cell content may be HTML; text_value is the plain text core uses for sorting
+                cells = item.load_data(form_registrations)
                 for registration, cell in cells.items():
-                    # empty cells are left out, see get_rows
                     if text := str(cell.text_value):
                         plugin_values.setdefault(registration.id, {})[key] = text
         return registrations, plugin_values
@@ -402,13 +366,11 @@ class AllRegistrationsList:
             query = query.join(Registration.registration_form)
             expressions = [db.func.lower(RegistrationForm.title)]
         elif sort == 'created_by':
-            # `Registration.user` is a User too, so this join needs its own name
             creator = aliased(User)
             query = query.outerjoin(creator, Registration.created_by)
             expressions = [db.func.lower(creator.first_name), db.func.lower(creator.last_name)]
         elif sort == 'payment_date':
             query = query.outerjoin(Registration.transaction)
-            # like `Registration.payment_dt`: the transaction's time, but only if it counts as paid
             expressions = [
                 db.case((PaymentTransaction.status.in_(PAID_TRANSACTION_STATES), PaymentTransaction.timestamp))
             ]
@@ -427,7 +389,6 @@ class AllRegistrationsList:
                 'receipts_count': [Registration.num_receipt_files],
             }.get(sort, [Registration.friendly_id])
         order = [expr.desc().nullslast() if descending else expr.asc().nullsfirst() for expr in expressions]
-        # same value: by ID, and since IDs repeat across events (every event has a #1), by database id last
         return query.order_by(*order, Registration.friendly_id, Registration.id)
 
     def _serialize_registration(self, registration):
@@ -444,18 +405,16 @@ class AllRegistrationsList:
             'form_id': regform.id,
             'form_title': regform.title,
             'form_moderation_enabled': regform.moderation_enabled,
-            'form_url': url_for('event_registration.manage_reglist', regform),  # the form's registration list
+            'form_url': url_for('event_registration.manage_reglist', regform),
             'state': registration.state.title,
-            # e.g. 'pending'; the title above is translated
             'state_name': registration.state.name,
-            # the dates in ISO format; the page shows them in this timezone, the registration's event's
             'timezone': regform.event.timezone,
             'registration_date': _iso(registration.submitted_dt),
             'modification_date': _iso(registration.modified_dt),
             'checked_in': registration.checked_in,
             'checked_in_date': _iso(registration.checked_in_dt),
             'tags': [{'title': tag.title, 'color': tag.color} for tag in registration.tags],
-            'price': format_currency(registration.price, registration.currency),  # like render_price()
+            'price': format_currency(registration.price, registration.currency),
             'payment_date': _iso(registration.payment_dt),
             'created_by': registration.created_by.full_name if registration.created_by else '',
             'visibility': registration.visibility.title,
@@ -481,7 +440,6 @@ class AllRegistrationsList:
         """
         columns = []
         for key, fields in self._fields_by_column.items():
-            # a field without an internal name has a column of its own, in its form's group
             regform = fields[0].registration_form if key.startswith('field-id:') else None
             if key in PERSONAL_DATA_KEYS:
                 group = 'personal_data'
@@ -489,9 +447,7 @@ class AllRegistrationsList:
                 group = 'form'
             else:
                 group = 'custom'
-            # e.g. "Diet" in one form and "Dietary requirements" in another (repeats are removed in _make_column)
             titles = [field.title for field in fields]
-            # stays None if no field of the column can be filtered
             filter_options = None
             for field in fields:
                 if (choices := self._get_choices(field)) is not None:
@@ -556,15 +512,11 @@ class AllRegistrationsList:
         return {
             'key': key,
             'label': ' / '.join(_unique_titles(titles)),
-            # 'personal_data', 'custom', 'form' or 'other'
             'group': group,
             'form_id': regform.id if regform else None,
             'form_title': regform.title if regform else None,
-            # the category page groups these by event
             'event_id': regform.event.id if regform else None,
-            # form titles repeat across events
             'event_title': regform.event.title if regform else None,
-            # None if the column can't be filtered
             'filter_options': filter_options,
         }
 
@@ -593,10 +545,7 @@ class AllRegistrationsList:
         for data in registration.data:
             if not (key := self._column_by_field_id.get(data.field_data.field_id)):
                 continue
-            # not `data.get_friendly_data()`, which creates the field's implementation again for every answer
             value = self._get_field_impl(data.field_data.field).get_friendly_data(data, for_humans=True)
-            # some fields give a lazy translation (e.g. "Yes"), which has to become plain text for React;
-            # unanswered fields are left out (see get_rows)
             if value is not None and (text := str(value)):
                 values[key] = text
         return values
