@@ -24,7 +24,7 @@ def _plugin_manifest(mocker):
 
 @pytest.fixture
 def create_field(db):
-    """Return a callable that adds a field to a registration form (by default to its first section)."""
+    """Return a callable that adds a field to a registration form."""
 
     def _create_field(regform, title, input_type='text', *, section=None, **data):
         field = RegistrationFormField(parent=section or regform.sections[0], registration_form=regform)
@@ -37,10 +37,7 @@ def create_field(db):
 
 @pytest.fixture
 def create_reg(db, create_user):
-    """Return a callable that creates a registration, with answers for some fields and tags.
-
-    :param answers: {field: data as stored, e.g. 'Vegan' or {choice id: 1}}
-    """
+    """Return a callable that creates a registration with answers and tags."""
     user_ids = iter(range(2000, 3000))
 
     def _create_reg(regform, first_name, *, answers=None, tags=(), **kwargs):

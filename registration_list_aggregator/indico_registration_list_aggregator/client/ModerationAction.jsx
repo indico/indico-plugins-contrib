@@ -100,7 +100,7 @@ export default function ModerationAction({selectedRegistrations, onDone}) {
             run(pending, rejectURL, {
               rejection_reason: values.rejection_reason || '',
               ...(values.attach_rejection_reason ? {attach_rejection_reason: 'y'} : {}),
-              submitted: '1', // core's form only processes the submission when this field is present
+              submitted: '1',
             })
           }
         >

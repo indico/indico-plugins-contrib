@@ -47,10 +47,6 @@ PAID_TRANSACTION_STATES = {TransactionStatus.successful, TransactionStatus.pendi
 
 
 def _unique_titles(titles):
-    """Return the titles without repeats, ignoring case and surrounding spaces, e.g. ['Diet', 'diet '] -> ['Diet'].
-
-    The first spelling wins, so the label uses the title of the first form that has the field.
-    """
     unique = {}
     for title in titles:
         unique.setdefault(title.strip().casefold(), title.strip())
@@ -58,15 +54,10 @@ def _unique_titles(titles):
 
 
 def _iso(dt):
-    """Return the date in ISO format for the page, which shows it in the user's language, or None."""
     return dt.isoformat() if dt else None
 
 
 def _column_sort_key(column, form_positions):
-    """Return the sort key of a column, see `AllRegistrationsList._sort_columns`.
-
-    :param form_positions: {form id: position of the form in the list}
-    """
     is_plugin = column['key'].startswith('ext:')
     if column['group'] == 'personal_data':
         return (0, PERSONAL_DATA_KEYS.index(column['key']))
@@ -78,10 +69,6 @@ def _column_sort_key(column, form_positions):
 
 
 def _yes_no_criterion(values, criterion):
-    """Return the criterion of a Yes/No filter: `criterion` for Yes, its opposite for No.
-
-    With both (or neither) selected every registration matches, so there's nothing to filter: `None`.
-    """
     if set(values) == {'yes'}:
         return criterion
     if set(values) == {'no'}:
@@ -90,21 +77,11 @@ def _yes_no_criterion(values, criterion):
 
 
 def _title_order(column, enum):
-    """Return an expression to sort an enum column by its members' titles, which the page shows.
-
-    The column stores numbers (e.g. 1 for "Completed"), and their order has nothing to do with the alphabet.
-    """
     members = sorted(enum, key=lambda member: str(member.title).lower())
     return db.case({member: position for position, member in enumerate(members)}, value=column)
 
 
 def parse_filter_args(args):
-    """Return the selected filter options the page sends as ``filter=<key>=<value>`` query args.
-
-    E.g. ``['state=complete', 'state=pending', 'field:country=Portugal']`` becomes
-    ``{'state': ['complete', 'pending'], 'field:country': ['Portugal']}``. Keys never contain ``=``, so the
-    first one separates key and value; values may contain more of them.
-    """
     filters = {}
     for arg in args:
         key, __, value = arg.partition('=')
@@ -113,13 +90,7 @@ def parse_filter_args(args):
 
 
 class AllRegistrationsList:
-    """The registrations of all the forms of one or more events, with their columns, as sent to React.
-
-    Like core's `RegistrationListGenerator` (registration/lists.py), but for every form at once and without
-    column selection: the page shows and hides the columns in the browser. Filtering, searching, sorting and
-    cutting the list into pages happen here, in SQL, so only one page of rows is built and sent.
-    The event dashboard passes its event; the category dashboard every event of the category.
-    """
+    """The registrations of every form of one or more events, filtered, sorted and paginated in SQL."""
 
     def __init__(self, events, user):
         regforms = (
@@ -150,11 +121,6 @@ class AllRegistrationsList:
                 self._column_by_field_id[field.id] = key
 
     def get_columns(self):
-        """Return the form field and plugin columns and the options of the filters.
-
-        They're the same for every page, sort and filter, and building them for a big category takes a while,
-        so the page loads them separately from the rows: when it opens, and again after an action.
-        """
         columns = self._get_field_columns() + self._merge_plugin_columns(self._get_plugin_titles())
         return {
             'dynamic_columns': self._sort_columns(columns),
@@ -162,15 +128,6 @@ class AllRegistrationsList:
         }
 
     def get_rows(self, filters, search, sort, descending, page, per_page):
-        """Return one page of the rows matching the filters and the search, sorted, and how many match in total.
-
-        :param filters: {filter key: [selected option values]}, see `parse_filter_args`
-        :param search: the text of the search box
-        :param sort: the key of the column to sort by, see `_sort_query`
-        :param descending: whether to sort in descending order
-        :param page: the page to return, starting at 1
-        :param per_page: how many rows a page has
-        """
         query = self._build_query().filter(*self._get_filter_criteria(filters, search))
         total = query.count()
         registrations, plugin_values = self._load_registrations(query, sort, descending, page, per_page)
@@ -185,11 +142,6 @@ class AllRegistrationsList:
         return {'registrations': rows, 'total': total}
 
     def get_selection(self, filters, search):
-        """Return every registration matching the filters and the search, with only what the actions need.
-
-        For "select all N registrations": the page only has the rows of one page, but the actions (check-in,
-        moderation) need every selected registration's form, event and state.
-        """
         regforms = {regform.id: regform for regform in self.regforms}
         registrations = (
             self._build_query().filter(*self._get_filter_criteria(filters, search)).order_by(Registration.id).all()
@@ -207,10 +159,6 @@ class AllRegistrationsList:
         ]
 
     def _build_query(self):
-        """Return a query for every registration of the list.
-
-        One query for all the forms: each form's registrations, narrowed by that form's extra criteria.
-        """
         if not self.regforms:
             return Registration.query.filter(db.false())
         form_criteria = [
@@ -220,11 +168,6 @@ class AllRegistrationsList:
         return Registration.query.filter(~Registration.is_deleted, db.or_(*form_criteria))
 
     def _get_filter_options(self):
-        """Return the options of the filters that aren't form fields, e.g. the states and the tags.
-
-        They only offer values some registration of the list has (e.g. only the states registrations are in),
-        so they're read from the database: once the list is paginated, the page alone won't have them all.
-        """
         query = self._build_query()
         form_ids = {form_id for (form_id,) in query.with_entities(Registration.registration_form_id).distinct()}
         regforms = [regform for regform in self.regforms if regform.id in form_ids]
@@ -254,15 +197,10 @@ class AllRegistrationsList:
         }
 
     def _get_filter_criteria(self, filters, search):
-        """Return the SQL criteria of the selected filters and the search text (all of them must match).
-
-        Within a filter, selecting several options means any of them.
-        Values the page can't have sent (e.g. an unknown state) are ignored instead of failing.
-        """
         criteria = []
-        if ids := [int(value) for value in filters.get('event', []) if value.isdigit()]:
+        if ids := [int(value) for value in filters.get('event', []) if value.isdecimal()]:
             criteria.append(Registration.event_id.in_(ids))
-        if ids := [int(value) for value in filters.get('form', []) if value.isdigit()]:
+        if ids := [int(value) for value in filters.get('form', []) if value.isdecimal()]:
             criteria.append(Registration.registration_form_id.in_(ids))
         if states := [
             RegistrationState[name] for name in filters.get('state', []) if name in RegistrationState.__members__
@@ -302,12 +240,6 @@ class AllRegistrationsList:
         return criteria
 
     def _get_field_filter_criterion(self, fields, captions):
-        """Return the SQL criterion of a form field filter: an answer with one of the selected captions.
-
-        The column can merge fields of several forms (`fields`), where the same caption has a different
-        choice id, so each field gets its own criterion, built by core's field type (`create_sql_filter`) like
-        core's registration list does.
-        """
         field_criteria = []
         for field in fields:
             choices = self._get_choices(field)
@@ -324,10 +256,6 @@ class AllRegistrationsList:
         return db.or_(*field_criteria) if field_criteria else db.false()
 
     def _load_registrations(self, query, sort, descending, page, per_page):
-        """Load one page of the registrations of `query`, sorted, and the values of the columns plugins add to them.
-
-        :return: a list of registrations and a {registration id: {column key: text}} dict
-        """
         query = query.options(
             selectinload(Registration.tags),
             selectinload(Registration.data)
@@ -353,12 +281,6 @@ class AllRegistrationsList:
         return registrations, plugin_values
 
     def _sort_query(self, query, sort, descending):
-        """Return the query sorted by the column with the key `sort` (by ID if it can't be sorted on).
-
-        Empty values first when ascending, last when descending, and rows with the same value by ID. Only the
-        fixed columns can be sorted: price, visibility and the form field and plugin columns are computed in
-        Python, so the database can't sort on them.
-        """
         if sort == 'event_title':
             query = query.join(Registration.event)
             expressions = [db.func.lower(Event.title)]
@@ -392,7 +314,6 @@ class AllRegistrationsList:
         return query.order_by(*order, Registration.friendly_id, Registration.id)
 
     def _serialize_registration(self, registration):
-        """Return the columns every registration has, whatever its form."""
         regform = registration.registration_form
         return {
             'id': registration.id,
@@ -424,20 +345,6 @@ class AllRegistrationsList:
         }
 
     def _get_field_columns(self):
-        """Return the columns for the form fields, and which column each field's answers go to.
-
-        Fields with the same internal name share a column (personal data fields always have one, e.g.
-        `country`). Within an event, Indico only allows the same internal name on fields of the same type; across
-        events nothing prevents e.g. a number field and a text field with the same name, so a column may mix
-        both.
-        Fields without an internal name get a column of their own, in their form's group.
-
-        Fields that can be filtered (choices, checkboxes, country...) also get the options of their filter.
-        They are captions, not ids: choice ids are random per form, so "M" in one form and "M" in another
-        only match by caption.
-
-        :return: a list of column dicts (see `_make_column`)
-        """
         columns = []
         for key, fields in self._fields_by_column.items():
             regform = fields[0].registration_form if key.startswith('field-id:') else None
@@ -457,11 +364,6 @@ class AllRegistrationsList:
         return columns
 
     def _get_choices(self, field):
-        """Return the filter options of a field that can be filtered (choices, country...), or None.
-
-        As {choice id: caption}, both strings. Computed once per field and only when needed: it's slow for
-        some field types (e.g. the country list, or a query for sessions), and a big category has many fields.
-        """
         if field.id not in self._choices:
             choices = self._get_field_impl(field).filter_choices
             self._choices[field.id] = (
@@ -470,7 +372,6 @@ class AllRegistrationsList:
         return self._choices[field.id]
 
     def _get_plugin_titles(self):
-        """Return the titles of the columns plugins add to each form, as {column key: [(title, regform), ...]}."""
         titles = {}
         for regform in self.regforms:
             for key, item in self._get_plugin_items(regform):
@@ -478,10 +379,6 @@ class AllRegistrationsList:
         return titles
 
     def _get_plugin_items(self, regform):
-        """Return the columns plugins add to core's registration list of the form (`registrant_list_items`).
-
-        :return: (column key, list item) for each column, leaving out the items that are only filters
-        """
         items = named_objects_from_signal(signals.event.registrant_list_items.send(regform))
         return [
             (f'ext:{name}', item)
@@ -490,11 +387,6 @@ class AllRegistrationsList:
         ]
 
     def _merge_plugin_columns(self, plugin_titles):
-        """Return the plugin columns: those with the same name in several forms share one, like fields with an
-        internal name.
-
-        A column that only exists in one form goes in that form's group, like fields without an internal name.
-        """
         columns = []
         for key, entries in plugin_titles.items():
             titles = [title for title, __ in entries]
@@ -505,10 +397,6 @@ class AllRegistrationsList:
         return columns
 
     def _make_column(self, key, titles, group, regform=None, filter_options=None):
-        """Return a column for React.
-
-        The Columns menu shows it under its group's header (the form's title for the 'form' group).
-        """
         return {
             'key': key,
             'label': ' / '.join(_unique_titles(titles)),
@@ -521,26 +409,15 @@ class AllRegistrationsList:
         }
 
     def _sort_columns(self, columns):
-        """Order the columns group by group, which is also the order of the headers in the Columns menu.
-
-        Personal data in core's order, then the fields shared by several forms, then each form's own fields
-        followed by its plugin columns, then plugin columns shared by several forms.
-        """
         form_positions = {regform.id: position for position, regform in enumerate(self.regforms)}
         return sorted(columns, key=lambda column: _column_sort_key(column, form_positions))
 
     def _get_field_impl(self, field):
-        """Return the field's type implementation (text, choices, number...), created once per field.
-
-        Core's `field.field_impl` creates a new one on every access (through a signal); the answers shown in a
-        page and the filters use it for many fields and answers.
-        """
         if (impl := self._field_impls.get(field.id)) is None:
             impl = self._field_impls[field.id] = field.field_impl
         return impl
 
     def _get_field_values(self, registration):
-        """Return the registrant's answers, keyed like the columns, e.g. {'field:country': 'Portugal'}."""
         values = {}
         for data in registration.data:
             if not (key := self._column_by_field_id.get(data.field_data.field_id)):

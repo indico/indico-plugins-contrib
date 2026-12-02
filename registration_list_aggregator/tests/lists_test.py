@@ -20,29 +20,20 @@ from indico.util.date_time import format_currency
 from indico_registration_list_aggregator.lists import AllRegistrationsList, _unique_titles
 
 
-pytestmark = pytest.mark.usefixtures('request_context')  # the rows contain URLs
+pytestmark = pytest.mark.usefixtures('request_context')
+
+
+def _choice(field, caption):
+    return {next(choice_id for choice_id, text in field.data['captions'].items() if text == caption): 1}
 
 
 @pytest.fixture
 def two_forms(dummy_event, create_regform, create_field, create_reg, create_tag):
-    """An event with two forms whose fields partly share internal names, and four registrations.
-
-    ======  =====  ======  ==========  ===  =======  ===========
-    name    form   id      state       in   tags     t-shirt
-    ======  =====  ======  ==========  ===  =======  ===========
-    Alice   A      #1      complete    yes  VIP      S (paid)
-    Bob     A      #2      pending     no            M
-    Carol   B      #3      complete    no            S
-    Dave    B      #4      rejected    no            L
-    ======  =====  ======  ==========  ===  =======  ===========
-
-    (The IDs count per event, not per form.)
-    """
+    """Two forms of one event, with fields partly sharing internal names, and four registrations."""
     form_a = create_regform(dummy_event, title='Registration')
     form_b = create_regform(dummy_event, title='Workshop')
 
     def shirt(regform, choices):
-        # core gives the choices random ids: in each form, the same caption gets a different one
         return create_field(
             regform,
             'T-shirt',
@@ -55,20 +46,13 @@ def two_forms(dummy_event, create_regform, create_field, create_reg, create_tag)
             ],
         )
 
-    def choice(field, caption):
-        """The answer selecting the choice with this caption, as stored: {choice id: number of slots}."""
-        return {next(choice_id for choice_id, text in field.data['captions'].items() if text == caption): 1}
-
     ns = SimpleNamespace(
         form_a=form_a,
         form_b=form_b,
-        # the same internal name: one column; the titles only differ in case and spaces, so one label
         diet_a=create_field(form_a, 'Diet', internal_name='diet'),
         diet_b=create_field(form_b, 'diet ', internal_name='diet'),
-        # the same captions with different choice ids in each form
         shirt_a=shirt(form_a, [('S', 5), ('M', 0)]),
         shirt_b=shirt(form_b, [('S', 0), ('L', 0)]),
-        # no internal name: a column per form
         room_a=create_field(form_a, 'Accommodation'),
         room_b=create_field(form_b, 'Accommodation'),
         vip=create_tag(dummy_event, 'VIP'),
@@ -80,12 +64,12 @@ def two_forms(dummy_event, create_regform, create_field, create_reg, create_tag)
         tags={ns.vip},
         base_price=Decimal('10.50'),
         price_adjustment=Decimal(-1),
-        answers={ns.diet_a: 'Vegan', ns.shirt_a: choice(ns.shirt_a, 'S'), ns.room_a: 'Hotel'},
+        answers={ns.diet_a: 'Vegan', ns.shirt_a: _choice(ns.shirt_a, 'S'), ns.room_a: 'Hotel'},
     )
-    ns.bob = create_reg(form_a, 'Bob', state=RegistrationState.pending, answers={ns.shirt_a: choice(ns.shirt_a, 'M')})
-    ns.carol = create_reg(form_b, 'Carol', answers={ns.diet_b: 'None', ns.shirt_b: choice(ns.shirt_b, 'S')})
+    ns.bob = create_reg(form_a, 'Bob', state=RegistrationState.pending, answers={ns.shirt_a: _choice(ns.shirt_a, 'M')})
+    ns.carol = create_reg(form_b, 'Carol', answers={ns.diet_b: 'None', ns.shirt_b: _choice(ns.shirt_b, 'S')})
     ns.dave = create_reg(
-        form_b, 'Dave', state=RegistrationState.rejected, answers={ns.shirt_b: choice(ns.shirt_b, 'L')}
+        form_b, 'Dave', state=RegistrationState.rejected, answers={ns.shirt_b: _choice(ns.shirt_b, 'L')}
     )
     return ns
 
@@ -123,7 +107,6 @@ def test_columns(two_forms, dummy_event, dummy_user):
         if key.startswith('field-id:')
     }
     assert rooms == {('Accommodation', 'form', 'Registration'), ('Accommodation', 'form', 'Workshop')}
-    # personal data fields are a group of their own, in core's order; email has its own fixed column
     personal_data = [key for key, column in columns.items() if column['group'] == 'personal_data']
     assert personal_data[:3] == ['field:title', 'field:first-name', 'field:last-name']
     assert 'field:email' not in columns
@@ -133,13 +116,12 @@ def test_columns_follow_the_sections_order(dummy_event, dummy_user, create_regfo
     regform = create_regform(dummy_event)
     workshop = RegistrationFormSection(registration_form=regform, title='Workshop')
     travel = RegistrationFormSection(registration_form=regform, title='Travel')
-    db.session.flush()  # both get the same position: a tie between sections must not mix their fields either
+    db.session.flush()
     for section, titles in ((workshop, ['Workshop choice', 'Level']), (travel, ['Arrival', 'Departure'])):
         for title in titles:
             create_field(regform, title, section=section)
     columns = AllRegistrationsList([dummy_event], dummy_user).get_columns()['dynamic_columns']
     labels = [column['label'] for column in columns if column['group'] == 'form']
-    # `position` counts within a section: sorting by it alone would give Workshop choice, Arrival, Level, ...
     assert labels == ['Workshop choice', 'Level', 'Arrival', 'Departure']
 
 
@@ -159,17 +141,14 @@ def test_row_values(two_forms, dummy_event, dummy_user):
     assert alice[f'field-id:{two_forms.room_a.id}'] == 'Hotel'
     assert (alice['form_title'], alice['state_name'], alice['checked_in']) == ('Registration', 'complete', True)
     assert alice['tags'] == [{'title': 'VIP', 'color': 'red'}]
-    # dates in ISO format, with the event's timezone to show them in; no date: None
     assert alice['registration_date'] == two_forms.alice.submitted_dt.isoformat()
     assert alice['timezone'] == 'UTC'
     assert rows['Bob Test']['checked_in_date'] is None
-    # unanswered fields are left out of the row
     assert 'field:diet' not in rows['Bob Test']
 
 
 def test_price(two_forms, dummy_event, dummy_user):
     rows = {row['full_name']: row for row in _rows([dummy_event], dummy_user)['registrations']}
-    # core's price: 10.50 base price - 1 adjustment + 5 for the paid t-shirt
     assert two_forms.alice.price == Decimal('14.50')
     assert rows['Alice Test']['price'] == format_currency(Decimal('14.50'), 'USD')
     assert rows['Bob Test']['price'] == format_currency(Decimal(0), 'USD')
@@ -190,11 +169,12 @@ ALL = {'Alice', 'Bob', 'Carol', 'Dave'}
         pytest.param(lambda ns: {'tags_present': ['VIP']}, '', {'Alice'}, id='has-tag'),
         pytest.param(lambda ns: {'tags_absent': ['VIP']}, '', {'Bob', 'Carol', 'Dave'}, id='does-not-have-tag'),
         pytest.param(lambda ns: {'receipts': ['yes']}, '', set(), id='has-documents'),
-        # one caption matches a different choice id in each form
         pytest.param(lambda ns: {'field:t-shirt': ['S']}, '', {'Alice', 'Carol'}, id='field-caption-across-forms'),
         pytest.param(lambda ns: {'field:t-shirt': ['M', 'L']}, '', {'Bob', 'Dave'}, id='field-any-of-two'),
         pytest.param(lambda ns: {'field:t-shirt': ['XXL']}, '', set(), id='field-unknown-caption'),
-        pytest.param(lambda ns: {'state': ['nonsense'], 'form': ['x']}, '', ALL, id='unknown-values-ignored'),
+        pytest.param(
+            lambda ns: {'state': ['nonsense'], 'form': ['x', '²'], 'event': ['²']}, '', ALL, id='unknown-values-ignored'
+        ),
         pytest.param(lambda ns: {}, 'car', {'Carol'}, id='search-name'),
         pytest.param(lambda ns: {}, 'CAROL TEST', {'Carol'}, id='search-full-name-any-case'),
         pytest.param(lambda ns: {}, '#4', {'Dave'}, id='search-id'),
@@ -214,12 +194,10 @@ def test_filters(two_forms, dummy_event, dummy_user, make_filters, search, expec
         ('full_name', False, ['Alice', 'Bob', 'Carol', 'Dave']),
         ('full_name', True, ['Dave', 'Carol', 'Bob', 'Alice']),
         ('friendly_id', True, ['Dave', 'Carol', 'Bob', 'Alice']),
-        # by the state's title: Completed, Pending, Rejected
         ('state', False, ['Alice', 'Carol', 'Bob', 'Dave']),
         ('form_title', True, ['Carol', 'Dave', 'Alice', 'Bob']),
-        # the same value: by ID
         ('checked_in', True, ['Alice', 'Bob', 'Carol', 'Dave']),
-        ('price', True, ['Dave', 'Carol', 'Bob', 'Alice']),  # can't be sorted: by ID, in the same direction
+        ('price', True, ['Dave', 'Carol', 'Bob', 'Alice']),
     ),
 )
 def test_sort(two_forms, dummy_event, dummy_user, sort, descending, expected):
@@ -239,7 +217,6 @@ def test_selection(two_forms, dummy_event, dummy_user):
 
 
 def test_filter_registration_list_signal(two_forms, dummy_event, dummy_user):
-    """Plugins can hide registrations from a user (e.g. focal points only see their own), like in core's list."""
 
     def _hide_bob(regform, user, **kwargs):
         if regform == two_forms.form_a:
@@ -257,7 +234,6 @@ def test_filter_registration_list_signal(two_forms, dummy_event, dummy_user):
             two_forms.carol.id,
             two_forms.dave.id,
         }
-        # Bob was the only pending one
         states = registrations_list.get_columns()['filter_options']['states']
         assert {option['value'] for option in states} == {'complete', 'rejected'}
 
@@ -288,10 +264,8 @@ def test_plugin_columns(two_forms, dummy_event, dummy_user):
         registrations_list = AllRegistrationsList([dummy_event], dummy_user)
         columns = {column['key']: column for column in registrations_list.get_columns()['dynamic_columns']}
         rows = registrations_list.get_rows({}, '', 'full_name', False, 1, 50)['registrations']
-    # in both forms: one shared column, in the "Other" group; filter-only items are no column
     assert (columns['ext:test_col']['label'], columns['ext:test_col']['group']) == ('Test Column', 'other')
     assert 'ext:test_filter' not in columns
-    # the plain text, not the HTML
     assert [row['ext:test_col'] for row in rows] == ['Alice', 'Bob', 'Carol', 'Dave']
 
 
@@ -307,7 +281,7 @@ def test_deleted_registrations_and_forms(two_forms, dummy_event, dummy_user, db)
 
 
 def test_several_events(dummy_event, create_event, create_regform, create_reg, dummy_user):
-    other_event = create_event(1, title='Other')
+    other_event = create_event(title='Other')
     create_reg(create_regform(dummy_event), 'Alice')
     create_reg(create_regform(other_event), 'Zoe')
     data = _rows([dummy_event, other_event], dummy_user, sort='event_title')

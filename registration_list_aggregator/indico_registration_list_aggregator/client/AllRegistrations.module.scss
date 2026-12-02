@@ -5,9 +5,6 @@
 // redistribute them and/or modify them under the terms of the;
 // MIT License see the LICENSE file for more details.
 
-// Used through `styleName` in AllRegistrations.jsx: webpack gives these classes unique names. The markup of the
-// components the page uses (Semantic UI, react-virtualized) keeps its own class names, hence `:global(...)`.
-
 @use 'base/palette' as *;
 
 .toolbar {
@@ -70,7 +67,6 @@
   margin-top: 1em;
 }
 
-// Mimics core's `table.i-table` (indico/web/client/styles/partials/_tables.scss)
 .table {
   margin-top: 0.5em;
 

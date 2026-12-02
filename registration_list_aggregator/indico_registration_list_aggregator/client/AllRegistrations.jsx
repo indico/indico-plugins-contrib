@@ -9,7 +9,7 @@ import _ from 'lodash';
 import PropTypes from 'prop-types';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {AutoSizer, Column, SortDirection, Table, WindowScroller} from 'react-virtualized';
-import {Button, Checkbox, Dropdown, Icon, Loader, Pagination} from 'semantic-ui-react';
+import {Button, Checkbox, Dropdown, Icon, Label, Loader, Pagination} from 'semantic-ui-react';
 
 import {ListFilter} from 'indico/react/components';
 import {useIndicoAxios} from 'indico/react/hooks';
@@ -32,8 +32,6 @@ const dateCell = ({cellData, rowData}) =>
     : '-';
 const yesNo = ({cellData}) => (cellData ? Translate.string('Yes') : Translate.string('No'));
 
-// Every column the table can show. `key` is the field in each registration object (see lists.py),
-// the rest are passed as-is to react-virtualized's <Column>.
 const COLUMNS = [
   {
     key: 'friendly_id',
@@ -48,7 +46,7 @@ const COLUMNS = [
     label: Translate.string('Event'),
     width: 200,
     flexGrow: 1,
-    multiEventOnly: true, // only on the category page; on an event's page it would be the same in every row
+    multiEventOnly: true,
     cellRenderer: ({cellData, rowData}) => <a href={rowData.event_url}>{cellData}</a>,
   },
   {
@@ -85,9 +83,9 @@ const COLUMNS = [
     disableSort: true,
     cellRenderer: ({cellData}) =>
       cellData.map(tag => (
-        <span key={tag.title} className={`ui label ${tag.color}`}>
+        <Label key={tag.title} color={tag.color}>
           {tag.title}
-        </span>
+        </Label>
       )),
   },
   {key: 'price', label: Translate.string('Price'), width: 100, disableSort: true},
@@ -121,7 +119,6 @@ const COLUMNS = [
   },
 ];
 
-// Shown when the page opens; the others can be switched on from the Columns menu
 const DEFAULT_COLUMNS = [
   'friendly_id',
   'full_name',
@@ -137,7 +134,6 @@ const DEFAULT_COLUMNS = [
 
 const FIXED_COLUMNS = ['friendly_id', 'full_name', 'event_title', 'form_title'];
 
-// Headers of the column groups in the Columns menu; each form's own columns are under the form's title
 const GROUP_HEADERS = {
   general: Translate.string('General'),
   personal_data: Translate.string('Personal data'),
@@ -145,8 +141,6 @@ const GROUP_HEADERS = {
   other: Translate.string('Other'),
 };
 
-// Groups the columns for the Columns menu, e.g. [{id: 'general', header: 'General', items: [{key, label}, ...]}, ...]
-// The server already sends the columns in group order (and a category's forms event by event).
 function buildMenuGroups(staticColumns, dynamicColumns, multiEvent) {
   const groups = [
     {
@@ -160,7 +154,6 @@ function buildMenuGroups(staticColumns, dynamicColumns, multiEvent) {
     if (column.group !== 'form') {
       [id, header] = [column.group, GROUP_HEADERS[column.group]];
     } else if (multiEvent) {
-      // a category has many forms, so one group per event instead of one per form
       [id, header] = [`event-${column.event_id}`, column.event_title];
     } else {
       [id, header] = [`form-${column.form_id}`, column.form_title];
@@ -178,12 +171,8 @@ function buildMenuGroups(staticColumns, dynamicColumns, multiEvent) {
   return groups;
 }
 
-// sorts text like people expect: ignoring case, and "Session 2" before "Session 10"
 const collator = new Intl.Collator(undefined, {numeric: true, sensitivity: 'base'});
 
-// An event's group mixes the columns of all its forms, so it's sorted by label: the same field in several forms
-// (without an internal name, so separate columns) ends up together, with the form's title to tell them apart,
-// e.g. "Arrival (Registration)", "Arrival (Workshop)". Unique labels are left as they are.
 function sortEventGroup(group) {
   const counts = _.countBy(group.items, 'label');
   group.items.forEach(item => {
@@ -198,10 +187,6 @@ function formName({form_title: formTitle, event_title: eventTitle}, multiEvent) 
   return multiEvent ? `${formTitle} – ${eventTitle}` : formTitle;
 }
 
-// The menus of core's ListFilter: one per filter, with the options to pick from. The server does the filtering
-// (lists.py, `_get_filter_criteria`), so the keys and option values here are what it receives. ListFilter shows
-// the menus sorted by name, so the order here doesn't matter.
-// `filterOptions` comes from the server: the values found in the whole list, e.g. {states: [{value, text}], ...}
 function buildFilterMenus(filterOptions, columns, multiEvent) {
   const {events, forms, states, consents, tags} = filterOptions;
   const yesNoOptions = [
@@ -225,8 +210,6 @@ function buildFilterMenus(filterOptions, columns, multiEvent) {
     {key: 'tags_present', text: Translate.string('Has tags'), options: tags},
     {key: 'tags_absent', text: Translate.string('Does not have tags'), options: tags},
     {key: 'receipts', text: Translate.string('Has documents'), options: yesNoOptions},
-    // one per form field that can be filtered (choices, checkboxes, country...); the server merges the
-    // options of the fields sharing the column by caption
     ...columns
       .filter(column => column.filterCaptions)
       .map(({key, label, filterCaptions}) => ({
@@ -241,8 +224,6 @@ function buildFilterMenus(filterOptions, columns, multiEvent) {
   return menus;
 }
 
-// ListFilter's selected options, {state: {complete: ..., pending: ...}, ...}, as the query args the server reads:
-// one `filter=<key>=<value>` per selected option, e.g. ['state=complete', 'state=pending']
 function filterArgs(filters) {
   return Object.entries(filters).flatMap(([key, selected]) =>
     Object.keys(selected).map(value => `${key}=${value}`)
@@ -253,12 +234,7 @@ const PAGE_SIZES = [25, 50, 100, 200];
 
 const NO_SELECTION = {ids: new Set(), all: null};
 
-// The page: it is rendered without data, so it appears right away. Then it loads the columns and filter options
-// from `columnsUrl` (once: they don't change with the page or the filters) and one page of rows from `dataUrl`.
-// Both are loaded again after an action.
 export default function AllRegistrations({dataUrl, columnsUrl, selectionUrl, multiEvent}) {
-  // What the server is asked for: `filters` is what ListFilter shows as selected ({state: {complete: ...}, ...})
-  // and `search` the text of the search box (once the user stopped typing).
   const [query, setQuery] = useState({
     filters: {},
     search: '',
@@ -270,8 +246,6 @@ export default function AllRegistrations({dataUrl, columnsUrl, selectionUrl, mul
   const [searchText, setSearchText] = useState('');
   const [selection, setSelection] = useState(NO_SELECTION);
 
-  // Like the paginated list of a category's events: any change of what is shown goes back to the first page and
-  // clears the selection, so only rows on screen are ever selected. `changes` can set `page` itself.
   const changeQuery = useCallback(changes => {
     setQuery(previous => ({...previous, page: 1, ...changes}));
     setSelection(NO_SELECTION);
@@ -306,7 +280,6 @@ export default function AllRegistrations({dataUrl, columnsUrl, selectionUrl, mul
     }
   }, [lastData, query.page]);
 
-  // "Select them all": every registration matching the filters, also on the other pages
   const selectAllMatching = async () => {
     let response;
     try {
@@ -462,13 +435,11 @@ function RegistrationList({
     </a>
   );
 
-  // The page controls are below the table: after using them, show the top of the table again (only if it's
-  // scrolled out of view), instead of leaving the user at the bottom of the new page.
   const tableRef = useRef(null);
   const changePage = changes => {
     onChangeQuery(changes);
     if (tableRef.current.getBoundingClientRect().top < 0) {
-      tableRef.current.scrollIntoView();
+      window.scrollTo({top: 0, behavior: 'smooth'});
     }
   };
 
