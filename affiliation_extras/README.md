@@ -153,7 +153,8 @@ The dialog provides a preview and supports inline images embedded as CID attachm
 - Show group names in the affiliations dashboard group filter,
   give the groups and tags columns more room and cut long group lists off with an ellipsis
 - Fix affiliation autocomplete for focal points creating registrations
-- Stop restricting user search to their own affiliations for focal points who also manage an event or can create events in a category
+- Do not restrict focal points' user search to their affiliations when they also manage an event
+  or may create events in a category
 
 ### 3.3.2
 
