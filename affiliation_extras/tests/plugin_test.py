@@ -68,6 +68,21 @@ def _search_token(app, user):
 
 
 @pytest.fixture
+def grant_management(dummy_regform, create_event, create_category):
+    def _grant_management(user, target, grant, deleted=False):
+        obj = {
+            'event': lambda: dummy_regform.event,
+            'category': lambda: dummy_regform.event.category,
+            'other_event': create_event,
+            'other_category': create_category,
+        }[target]()
+        obj.update_principal(user, **grant)
+        obj.is_deleted = deleted
+
+    return _grant_management
+
+
+@pytest.fixture
 def setup_focal_point(
     db, create_user, create_catalog_affiliations, create_representation_field, create_representation_registration
 ):
@@ -431,6 +446,7 @@ class TestUserSearch:
         (
             ('event', {'full_access': True}),
             ('event', {'permissions': {'registration'}}),
+            ('event', {'permissions': {'registration_edit'}}),
             ('other_event', {'full_access': True}),
             ('category', {'full_access': True}),
             ('category', {'permissions': {'create'}}),
@@ -442,10 +458,10 @@ class TestUserSearch:
         app,
         db,
         dummy_regform,
-        create_event,
         create_user,
         monkeypatch,
         create_catalog_affiliations,
+        grant_management,
         target,
         grant,
     ):
@@ -453,12 +469,7 @@ class TestUserSearch:
         managed, other = create_catalog_affiliations(dummy_regform.event)
         focal = create_user(1)
         set_focal_points(managed, {focal})
-        objs = {
-            'event': dummy_regform.event,
-            'other_event': create_event(),
-            'category': dummy_regform.event.category,
-        }
-        objs[target].update_principal(focal, **grant)
+        grant_management(focal, target, grant)
         mine = _user_with_affiliation(create_user, db, 10, managed, first_name='Gina', last_name='Manager')
         theirs = _user_with_affiliation(create_user, db, 11, other, first_name='Hank', last_name='Manager')
         db.session.flush()
@@ -470,14 +481,35 @@ class TestUserSearch:
         returned_ids = {u['id'] for u in resp.json['users']}
         assert {mine.id, theirs.id} <= returned_ids
 
-    def test_user_search_bounded_for_focal_point_who_cannot_create_events(
-        self, test_client, app, db, dummy_regform, create_user, monkeypatch, create_catalog_affiliations
+    @pytest.mark.parametrize(
+        ('target', 'grant', 'deleted'),
+        (
+            ('event', {'permissions': {'registration_checkin'}}, False),
+            ('event', {'permissions': {'registration_moderation'}}, False),
+            ('category', {'permissions': {'event_move_request'}}, False),
+            ('other_event', {'full_access': True}, True),
+            ('other_category', {'permissions': {'create'}}, True),
+        ),
+    )
+    def test_user_search_bounded_for_focal_point_without_management_rights(
+        self,
+        test_client,
+        app,
+        db,
+        dummy_regform,
+        create_user,
+        monkeypatch,
+        create_catalog_affiliations,
+        grant_management,
+        target,
+        grant,
+        deleted,
     ):
         monkeypatch.setitem(app.config, 'INDICO', {**app.config['INDICO'], 'ALLOW_PUBLIC_USER_SEARCH': False})
         managed, other = create_catalog_affiliations(dummy_regform.event)
         focal = create_user(1)
         set_focal_points(managed, {focal})
-        dummy_regform.event.category.update_principal(focal, permissions={'event_move_request'})
+        grant_management(focal, target, grant, deleted)
         mine = _user_with_affiliation(create_user, db, 10, managed, first_name='Kate', last_name='Mover')
         theirs = _user_with_affiliation(create_user, db, 11, other, first_name='Liam', last_name='Mover')
         db.session.flush()

@@ -279,8 +279,8 @@ class AffiliationExtrasPlugin(IndicoPlugin):
             return True
 
     def _filter_user_search_results(self, sender, user, results, **kwargs):
-        # Pointless under public search or for event managers and category event creators: core issues them a search
-        # token that is not bound to the object it was issued for, so they may search everyone anyway.
+        # Pointless under public search. Skipped for event or registration managers and category event creators: the
+        # token does not record the event or category it was issued for, so filtering would hide users they need.
         if config.ALLOW_PUBLIC_USER_SEARCH or user.is_admin:
             return
         focal_ids = get_focal_affiliation_ids(user)
