@@ -389,6 +389,40 @@ def test_management_search_allows_focal_points(
     assert [item['id'] for item in resp.json] == [switzerland.id]
 
 
+@pytest.mark.parametrize(('permissions', 'expected_status'), ((set(), 403), ({'registration_edit'}, 200)))
+def test_management_search_respects_focal_point_form_setting(
+    test_client,
+    db,
+    dummy_user,
+    dummy_regform,
+    create_regform,
+    create_representation_field,
+    create_event_catalog,
+    permissions,
+    expected_status,
+):
+    event = dummy_regform.event
+    create_representation_field(dummy_regform)
+    set_focal_point_management_enabled(dummy_regform, True)
+    other_form = create_regform(event)
+    field = create_representation_field(other_form)
+    affiliation = Affiliation(name='CERN')
+    db.session.add(affiliation)
+    affiliation_list = create_event_catalog(event, [affiliation])
+    set_focal_points(affiliation, {dummy_user})
+    if permissions:
+        event.update_principal(dummy_user, permissions=permissions)
+    db.session.flush()
+    _login(test_client, dummy_user)
+
+    resp = test_client.get(
+        f'/event/{event.id}/manage/affiliation-extras/registration/{other_form.id}/'
+        f'affiliations/{field.id}/list/{affiliation_list.id}?q=CERN'
+    )
+
+    assert resp.status_code == expected_status
+
+
 @pytest.mark.parametrize('is_required', (False, True))
 def test_representation_field_accepts_and_displays_custom_affiliation(db, representation_field, dummy_reg, is_required):
     affiliation_list = _create_affiliation_list(db, representation_field.registration_form.event, name='Other')

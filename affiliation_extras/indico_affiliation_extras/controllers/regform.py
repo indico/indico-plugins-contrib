@@ -12,7 +12,7 @@ from flask import jsonify, session
 from marshmallow import ValidationError, fields, validate, validates_schema
 from sqlalchemy.orm import joinedload
 from webargs.flaskparser import abort
-from werkzeug.exceptions import NotFound
+from werkzeug.exceptions import Forbidden, NotFound
 
 from indico.core.db import db
 from indico.core.marshmallow import mm
@@ -47,6 +47,7 @@ from indico_affiliation_extras.models.contacts import AffiliationContactList
 from indico_affiliation_extras.models.groups import AffiliationGroup
 from indico_affiliation_extras.models.lists import AffiliationList
 from indico_affiliation_extras.models.tags import AffiliationTag
+from indico_affiliation_extras.permissions import focal_point_management_enabled, is_scoped_focal_point
 from indico_affiliation_extras.schemas import (
     AffiliationCatalogOptionSchema,
     AffiliationWithUsersSchema,
@@ -102,6 +103,11 @@ class RHManageSearchRepresentationAffiliation(
     """Management representation affiliation search for registration managers."""
 
     PERMISSION = ('registration', 'registration_edit')
+
+    def _check_access(self):
+        RHManageRegistrationFieldActionBase._check_access(self)
+        if not focal_point_management_enabled(self.regform) and is_scoped_focal_point(self.event, session.user):
+            raise Forbidden
 
 
 class RHRegFormAffiliationCatalogs(RHManageRegFormBase):
