@@ -101,6 +101,8 @@ class RHManageSearchRepresentationAffiliation(
 ):
     """Management representation affiliation search for registration managers."""
 
+    PERMISSION = ('registration', 'registration_edit')
+
 
 class RHRegFormAffiliationCatalogs(RHManageRegFormBase):
     def _process(self):
