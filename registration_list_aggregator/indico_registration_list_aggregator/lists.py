@@ -8,7 +8,7 @@
 import re
 from operator import attrgetter
 
-from sqlalchemy.orm import aliased, selectinload, undefer
+from sqlalchemy.orm import aliased, joinedload, selectinload, undefer
 
 from indico.core import signals
 from indico.core.db import db
@@ -96,7 +96,10 @@ class AllRegistrationsList:
         regforms = (
             RegistrationForm.query
             .filter(RegistrationForm.event_id.in_([event.id for event in events]), ~RegistrationForm.is_deleted)
-            .options(selectinload(RegistrationForm.form_items).joinedload(RegistrationFormItem.current_data))
+            .options(
+                joinedload(RegistrationForm.event),
+                selectinload(RegistrationForm.form_items).joinedload(RegistrationFormItem.current_data),
+            )
             .order_by(RegistrationForm.id)
             .all()
         )
@@ -362,7 +365,9 @@ class AllRegistrationsList:
             for field in fields:
                 if (choices := self._get_choices(field)) is not None:
                     filter_options = filter_options or []
-                    filter_options += [caption for caption in choices.values() if caption not in filter_options]
+                    for caption in choices.values():
+                        if caption not in filter_options:
+                            filter_options.append(caption)
             columns.append(self._make_column(key, titles, group, regform, filter_options))
         return columns
 

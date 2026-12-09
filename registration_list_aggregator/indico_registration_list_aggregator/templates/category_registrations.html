@@ -12,6 +12,7 @@
             'dataUrl': url_for_plugin('.api_category_registrations', category),
             'columnsUrl': url_for_plugin('.api_category_registrations_columns', category),
             'selectionUrl': url_for_plugin('.api_category_registrations_selection', category),
+            'moderateUrl': url_for_plugin('.api_category_registrations_moderate', category),
         } | tojson }});
     </script>
 {% endblock %}

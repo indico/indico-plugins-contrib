@@ -289,3 +289,36 @@ def test_several_events(dummy_event, create_event, create_regform, create_reg, d
         ('Alice Test', 'dummy#0'),
         ('Zoe Test', 'Other'),
     ]
+
+
+def test_duplicate_choice_captions(dummy_event, create_regform, create_field, create_reg, dummy_user):
+    def menu(regform, captions):
+        return create_field(
+            regform,
+            'Menu',
+            'single_choice',
+            internal_name='menu',
+            item_type='dropdown',
+            choices=[
+                {'id': f'new:{i}', 'caption': caption, 'is_enabled': True, 'price': 0}
+                for i, caption in enumerate(captions)
+            ],
+        )
+
+    form_a = create_regform(dummy_event, title='Summer School')
+    form_b = create_regform(dummy_event, title='Workshop')
+    menu_a = menu(form_a, ['Vegan', 'Vegan', 'Meat'])
+    menu_b = menu(form_b, ['Vegan', 'Fish'])
+    vegan_a1, vegan_a2 = [choice_id for choice_id, caption in menu_a.data['captions'].items() if caption == 'Vegan']
+    create_reg(form_a, 'Alice', answers={menu_a: {vegan_a1: 1}})
+    create_reg(form_a, 'Bob', answers={menu_a: {vegan_a2: 1}})
+    create_reg(form_a, 'Carol', answers={menu_a: _choice(menu_a, 'Meat')})
+    create_reg(form_b, 'Dave', answers={menu_b: _choice(menu_b, 'Vegan')})
+    create_reg(form_b, 'Eve', answers={menu_b: _choice(menu_b, 'Fish')})
+
+    columns = {
+        column['key']: column
+        for column in AllRegistrationsList([dummy_event], dummy_user).get_columns()['dynamic_columns']
+    }
+    assert sorted(columns['field:menu']['filter_options']) == ['Fish', 'Meat', 'Vegan']
+    assert sorted(_names(_rows([dummy_event], dummy_user, {'field:menu': ['Vegan']}))) == ['Alice', 'Bob', 'Dave']

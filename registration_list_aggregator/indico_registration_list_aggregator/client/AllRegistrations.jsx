@@ -8,10 +8,11 @@
 import _ from 'lodash';
 import PropTypes from 'prop-types';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import ReactDOM from 'react-dom';
 import {AutoSizer, Column, SortDirection, Table, WindowScroller} from 'react-virtualized';
 import {Button, Checkbox, Dropdown, Icon, Label, Loader, Pagination} from 'semantic-ui-react';
 
-import {ListFilter} from 'indico/react/components';
+import {ListFilter, MessageBox} from 'indico/react/components';
 import {useIndicoAxios} from 'indico/react/hooks';
 import {Param, Plural, Singular} from 'indico/react/i18n';
 import {handleAxiosError, indicoAxios} from 'indico/utils/axios';
@@ -234,7 +235,13 @@ const PAGE_SIZES = [25, 50, 100, 200];
 
 const NO_SELECTION = {ids: new Set(), all: null};
 
-export default function AllRegistrations({dataUrl, columnsUrl, selectionUrl, multiEvent}) {
+export default function AllRegistrations({
+  dataUrl,
+  columnsUrl,
+  selectionUrl,
+  moderateUrl,
+  multiEvent,
+}) {
   const [query, setQuery] = useState({
     filters: {},
     search: '',
@@ -247,10 +254,12 @@ export default function AllRegistrations({dataUrl, columnsUrl, selectionUrl, mul
   const [selection, setSelection] = useState(NO_SELECTION);
   const [selectingAll, setSelectingAll] = useState(false);
   const [actionRunning, setActionRunning] = useState(false);
+  const [actionResult, setActionResult] = useState(null);
 
   const changeQuery = useCallback(changes => {
     setQuery(previous => ({...previous, page: 1, ...changes}));
     setSelection(NO_SELECTION);
+    setActionResult(null);
   }, []);
 
   useEffect(() => {
@@ -300,11 +309,16 @@ export default function AllRegistrations({dataUrl, columnsUrl, selectionUrl, mul
     );
   };
 
-  const runAction = async request => {
+  const runAction = async (request, messages) => {
     setActionRunning(true);
+    setActionResult(null);
     let succeeded = false;
     try {
-      await request();
+      const {data} = await request();
+      setActionResult({
+        changed: data.changed ? messages.changed(data.changed) : null,
+        skipped: data.skipped ? messages.skipped(data.skipped) : null,
+      });
       succeeded = true;
     } catch (err) {
       handleAxiosError(err);
@@ -341,8 +355,10 @@ export default function AllRegistrations({dataUrl, columnsUrl, selectionUrl, mul
       onSelectAllMatching={selectAllMatching}
       selectingAll={selectingAll}
       actionRunning={actionRunning}
+      actionResult={actionResult}
       loading={loading}
       multiEvent={multiEvent}
+      moderateUrl={moderateUrl}
       onRunAction={runAction}
     />
   );
@@ -352,6 +368,7 @@ AllRegistrations.propTypes = {
   dataUrl: PropTypes.string.isRequired,
   columnsUrl: PropTypes.string.isRequired,
   selectionUrl: PropTypes.string.isRequired,
+  moderateUrl: PropTypes.string.isRequired,
   multiEvent: PropTypes.bool,
 };
 
@@ -373,8 +390,10 @@ function RegistrationList({
   onSelectAllMatching,
   selectingAll,
   actionRunning,
+  actionResult,
   loading,
   multiEvent,
+  moderateUrl,
   onRunAction,
 }) {
   const staticColumns = useMemo(
@@ -499,6 +518,7 @@ function RegistrationList({
               {showModeration && (
                 <ModerationAction
                   selectedRegistrations={selectedRegistrations}
+                  moderateUrl={moderateUrl}
                   onRun={onRunAction}
                 />
               )}
@@ -529,6 +549,14 @@ function RegistrationList({
           onChangeSearchText={onChangeSearchText}
         />
       </div>
+      {actionResult &&
+        ReactDOM.createPortal(
+          <>
+            {actionResult.changed && <MessageBox type="success">{actionResult.changed}</MessageBox>}
+            {actionResult.skipped && <MessageBox type="warning">{actionResult.skipped}</MessageBox>}
+          </>,
+          document.getElementById('flashed-messages')
+        )}
       {pageSelected && total > registrations.length && (
         <div styleName="selection-message">
           {selection.all ? (
@@ -706,7 +734,16 @@ RegistrationList.propTypes = {
   onSelectAllMatching: PropTypes.func.isRequired,
   selectingAll: PropTypes.bool.isRequired,
   actionRunning: PropTypes.bool.isRequired,
+  actionResult: PropTypes.shape({
+    changed: PropTypes.string,
+    skipped: PropTypes.string,
+  }),
   loading: PropTypes.bool.isRequired,
   multiEvent: PropTypes.bool.isRequired,
+  moderateUrl: PropTypes.string.isRequired,
   onRunAction: PropTypes.func.isRequired,
+};
+
+RegistrationList.defaultProps = {
+  actionResult: null,
 };

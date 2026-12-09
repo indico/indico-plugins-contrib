@@ -15,9 +15,40 @@ import {RequestConfirm} from 'indico/react/components';
 import {indicoAxios} from 'indico/utils/axios';
 
 import {keepOpenOnDisabledClick} from './actions';
-import {Translate} from './i18n';
+import {PluralTranslate, Translate} from './i18n';
 
 const CAN_CHECK_IN = ['complete', 'unpaid'];
+
+const skippedMessage = count =>
+  PluralTranslate.string(
+    '{count} registration cannot be checked in and has been skipped.',
+    '{count} registrations cannot be checked in and have been skipped.',
+    count,
+    {count}
+  );
+
+const MESSAGES = {
+  checkIn: {
+    changed: count =>
+      PluralTranslate.string(
+        '{count} registration was checked in.',
+        '{count} registrations were checked in.',
+        count,
+        {count}
+      ),
+    skipped: skippedMessage,
+  },
+  reset: {
+    changed: count =>
+      PluralTranslate.string(
+        'The check-in of {count} registration was reset.',
+        'The check-in of {count} registrations was reset.',
+        count,
+        {count}
+      ),
+    skipped: skippedMessage,
+  },
+};
 
 export default function CheckInAction({selectedRegistrations, onRun}) {
   const [running, setRunning] = useState(false);
@@ -30,11 +61,13 @@ export default function CheckInAction({selectedRegistrations, onRun}) {
   const run = async newCheckedIn => {
     const targets = newCheckedIn ? notCheckedIn : checkedIn;
     setRunning(true);
-    await onRun(() =>
-      indicoAxios.post(checkInURL({event_id: targets[0].event_id}), {
-        registration_ids: targets.map(r => r.id),
-        checked_in: newCheckedIn,
-      })
+    await onRun(
+      () =>
+        indicoAxios.post(checkInURL({event_id: targets[0].event_id}), {
+          registration_ids: targets.map(r => r.id),
+          checked_in: newCheckedIn,
+        }),
+      newCheckedIn ? MESSAGES.checkIn : MESSAGES.reset
     );
     setRunning(false);
   };

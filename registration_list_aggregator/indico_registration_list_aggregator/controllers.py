@@ -9,10 +9,13 @@ from flask import jsonify, session
 from webargs import fields, validate
 
 from indico.core import signals
+from indico.core.db import db
 from indico.modules.categories.controllers.base import RHManageCategoryBase
 from indico.modules.events import Event
+from indico.modules.events.registration import logger
 from indico.modules.events.registration.controllers.management import RHManageRegFormsBase
 from indico.modules.events.registration.models.registrations import RegistrationState
+from indico.modules.events.registration.notifications import notify_registration_state_update
 from indico.web.args import use_kwargs
 
 from indico_registration_list_aggregator.lists import AllRegistrationsList, parse_filter_args
@@ -30,6 +33,12 @@ LIST_ARGS = FILTER_ARGS | {
     'page': fields.Int(load_default=1, validate=validate.Range(min=1)),
     'per_page': fields.Int(load_default=50, validate=validate.OneOf(PAGE_SIZES)),
 }
+MODERATION_ARGS = {
+    'registration_ids': fields.List(fields.Int(), required=True),
+    'action': fields.Str(required=True, validate=validate.OneOf(['approve', 'reject', 'reset'])),
+    'rejection_reason': fields.Str(load_default=''),
+    'attach_rejection_reason': fields.Bool(load_default=False),
+}
 
 
 def _get_category_events(category):
@@ -40,6 +49,42 @@ def _get_category_events(category):
         .order_by(Event.start_dt.desc())
         .all()
     )
+
+
+def _can_reset(registration):
+    if registration.state in (RegistrationState.rejected, RegistrationState.withdrawn):
+        return True
+    return (
+        registration.state in (RegistrationState.complete, RegistrationState.unpaid)
+        and registration.registration_form.moderation_enabled
+    )
+
+
+def _moderate(events, registration_ids, action, rejection_reason, attach_rejection_reason):
+    changed = skipped = 0
+    for registration in AllRegistrationsList(events, session.user).get_registrations(registration_ids):
+        if action == 'reset':
+            if not _can_reset(registration):
+                skipped += 1
+                continue
+            registration.reset_state()
+        else:
+            if registration.state != RegistrationState.pending:
+                skipped += 1
+                continue
+            if action == 'approve':
+                registration.update_state(approved=True)
+            else:
+                registration.rejection_reason = rejection_reason
+                registration.update_state(rejected=True)
+            db.session.flush()
+            notify_registration_state_update(
+                registration, attach_rejection_reason=attach_rejection_reason, from_management=True
+            )
+            logger.info('Registration %s was %sd by %s', registration, action, session.user)
+        changed += 1
+    db.session.flush()
+    return jsonify(changed=changed, skipped=skipped)
 
 
 class RHAllRegistrations(RHManageRegFormsBase):
@@ -91,13 +136,24 @@ class RHAllRegistrationsCheckIn(RHManageRegFormsBase):
         'checked_in': fields.Bool(required=True),
     })
     def _process(self, registration_ids, checked_in):
+        changed = skipped = 0
         registrations_list = AllRegistrationsList([self.event], session.user)
         for registration in registrations_list.get_registrations(registration_ids):
             if registration.state not in (RegistrationState.complete, RegistrationState.unpaid):
+                skipped += 1
                 continue
             registration.checked_in = checked_in
             signals.event.registration_checkin_updated.send(registration)
-        return '', 204
+            changed += 1
+        return jsonify(changed=changed, skipped=skipped)
+
+
+class RHAllRegistrationsModerate(RHManageRegFormsBase):
+    """Approve, reject or reset the selected registrations of the event."""
+
+    @use_kwargs(MODERATION_ARGS)
+    def _process(self, **kwargs):
+        return _moderate([self.event], **kwargs)
 
 
 class RHCategoryRegistrations(RHManageCategoryBase):
@@ -141,3 +197,11 @@ class RHCategoryRegistrationsSelection(RHManageCategoryBase):
     def _process(self, filters, search):
         registrations_list = AllRegistrationsList(_get_category_events(self.category), session.user)
         return jsonify(registrations_list.get_selection(parse_filter_args(filters), search))
+
+
+class RHCategoryRegistrationsModerate(RHManageCategoryBase):
+    """Approve, reject or reset the selected registrations of the category."""
+
+    @use_kwargs(MODERATION_ARGS)
+    def _process(self, **kwargs):
+        return _moderate(_get_category_events(self.category), **kwargs)
