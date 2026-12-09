@@ -5,21 +5,21 @@
 // redistribute them and/or modify them under the terms of the;
 // MIT License see the LICENSE file for more details.
 
-import checkInURL from 'indico-url:event_registration.registrations_check_in';
+import checkInURL from 'indico-url:plugin_registration_list_aggregator.api_all_registrations_check_in';
 
 import PropTypes from 'prop-types';
 import React, {useState} from 'react';
 import {Dropdown} from 'semantic-ui-react';
 
 import {RequestConfirm} from 'indico/react/components';
-import {handleAxiosError} from 'indico/utils/axios';
+import {indicoAxios} from 'indico/utils/axios';
 
-import {keepOpenOnDisabledClick, postPerForm} from './actions';
+import {keepOpenOnDisabledClick} from './actions';
 import {Translate} from './i18n';
 
 const CAN_CHECK_IN = ['complete', 'unpaid'];
 
-export default function CheckInAction({selectedRegistrations, onDone}) {
+export default function CheckInAction({selectedRegistrations, onRun}) {
   const [running, setRunning] = useState(false);
   const [confirmingReset, setConfirmingReset] = useState(false);
   const notCheckedIn = selectedRegistrations.filter(
@@ -28,15 +28,14 @@ export default function CheckInAction({selectedRegistrations, onDone}) {
   const checkedIn = selectedRegistrations.filter(r => r.checked_in);
 
   const run = async newCheckedIn => {
+    const targets = newCheckedIn ? notCheckedIn : checkedIn;
     setRunning(true);
-    try {
-      await postPerForm(newCheckedIn ? notCheckedIn : checkedIn, checkInURL, {
-        flag: newCheckedIn ? '1' : '0',
-      });
-    } catch (error) {
-      handleAxiosError(error);
-    }
-    await onDone();
+    await onRun(() =>
+      indicoAxios.post(checkInURL({event_id: targets[0].event_id}), {
+        registration_ids: targets.map(r => r.id),
+        checked_in: newCheckedIn,
+      })
+    );
     setRunning(false);
   };
 
@@ -81,5 +80,5 @@ export default function CheckInAction({selectedRegistrations, onDone}) {
 
 CheckInAction.propTypes = {
   selectedRegistrations: PropTypes.arrayOf(PropTypes.object).isRequired,
-  onDone: PropTypes.func.isRequired,
+  onRun: PropTypes.func.isRequired,
 };

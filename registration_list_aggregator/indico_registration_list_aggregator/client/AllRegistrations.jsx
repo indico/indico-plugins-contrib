@@ -245,6 +245,8 @@ export default function AllRegistrations({dataUrl, columnsUrl, selectionUrl, mul
   });
   const [searchText, setSearchText] = useState('');
   const [selection, setSelection] = useState(NO_SELECTION);
+  const [selectingAll, setSelectingAll] = useState(false);
+  const [actionRunning, setActionRunning] = useState(false);
 
   const changeQuery = useCallback(changes => {
     setQuery(previous => ({...previous, page: 1, ...changes}));
@@ -282,11 +284,14 @@ export default function AllRegistrations({dataUrl, columnsUrl, selectionUrl, mul
 
   const selectAllMatching = async () => {
     let response;
+    setSelectingAll(true);
     try {
       response = await indicoAxios.get(selectionUrl, {params: filterParams});
     } catch (err) {
       handleAxiosError(err);
       return;
+    } finally {
+      setSelectingAll(false);
     }
     setSelection(
       response.data.length
@@ -295,15 +300,24 @@ export default function AllRegistrations({dataUrl, columnsUrl, selectionUrl, mul
     );
   };
 
-  const reload = async () => {
+  const runAction = async request => {
+    setActionRunning(true);
+    let succeeded = false;
+    try {
+      await request();
+      succeeded = true;
+    } catch (err) {
+      handleAxiosError(err);
+    }
     try {
       await Promise.all([reFetch(), reFetchColumns()]);
     } catch {
       // the hook already shows the error dialog; the list keeps the previous rows
     }
-    if (selection.all) {
-      await selectAllMatching();
+    if (succeeded) {
+      setSelection(NO_SELECTION);
     }
+    setActionRunning(false);
   };
 
   if (!lastData || !columnsData) {
@@ -325,9 +339,11 @@ export default function AllRegistrations({dataUrl, columnsUrl, selectionUrl, mul
       selection={selection}
       onChangeSelection={setSelection}
       onSelectAllMatching={selectAllMatching}
+      selectingAll={selectingAll}
+      actionRunning={actionRunning}
       loading={loading}
       multiEvent={multiEvent}
-      onReload={reload}
+      onRunAction={runAction}
     />
   );
 }
@@ -355,9 +371,11 @@ function RegistrationList({
   selection,
   onChangeSelection,
   onSelectAllMatching,
+  selectingAll,
+  actionRunning,
   loading,
   multiEvent,
-  onReload,
+  onRunAction,
 }) {
   const staticColumns = useMemo(
     () =>
@@ -406,6 +424,7 @@ function RegistrationList({
     filterOptions.states.some(state => state.value === 'pending');
 
   const showCheckIn = !multiEvent;
+  const busy = selectingAll || actionRunning;
 
   const toggleRow = id => {
     const ids = new Set(selection.all ? registrations.map(r => r.id) : selection.ids);
@@ -452,7 +471,7 @@ function RegistrationList({
   };
 
   return (
-    <>
+    <div styleName={busy ? 'busy' : undefined} inert={busy ? '' : undefined}>
       <div styleName="toolbar">
         <div styleName="toolbar-left">
           <Dropdown text={Translate.string('Columns')} button scrolling>
@@ -475,10 +494,13 @@ function RegistrationList({
           {(showCheckIn || showModeration) && (
             <Button.Group>
               {showCheckIn && (
-                <CheckInAction selectedRegistrations={selectedRegistrations} onDone={onReload} />
+                <CheckInAction selectedRegistrations={selectedRegistrations} onRun={onRunAction} />
               )}
               {showModeration && (
-                <ModerationAction selectedRegistrations={selectedRegistrations} onDone={onReload} />
+                <ModerationAction
+                  selectedRegistrations={selectedRegistrations}
+                  onRun={onRunAction}
+                />
               )}
             </Button.Group>
           )}
@@ -494,7 +516,9 @@ function RegistrationList({
               </PluralTranslate>
             </span>
           )}
-          {loading && <Loader active inline size="tiny" styleName="delayed-loader" />}
+          {(loading || selectingAll) && !actionRunning && (
+            <Loader active inline size="tiny" styleName="delayed-loader" />
+          )}
         </div>
         <ListFilter
           list={registrations}
@@ -548,7 +572,7 @@ function RegistrationList({
           )}
         </div>
       )}
-      <div styleName={loading ? 'table-wrapper loading' : 'table-wrapper'} ref={tableRef}>
+      <div styleName={loading && !busy ? 'table-wrapper loading' : 'table-wrapper'} ref={tableRef}>
         <WindowScroller>
           {({height, isScrolling, onChildScroll, scrollTop}) => (
             <AutoSizer disableHeight>
@@ -628,7 +652,7 @@ function RegistrationList({
           </span>
         </div>
       )}
-    </>
+    </div>
   );
 }
 
@@ -680,7 +704,9 @@ RegistrationList.propTypes = {
   }).isRequired,
   onChangeSelection: PropTypes.func.isRequired,
   onSelectAllMatching: PropTypes.func.isRequired,
+  selectingAll: PropTypes.bool.isRequired,
+  actionRunning: PropTypes.bool.isRequired,
   loading: PropTypes.bool.isRequired,
   multiEvent: PropTypes.bool.isRequired,
-  onReload: PropTypes.func.isRequired,
+  onRunAction: PropTypes.func.isRequired,
 };

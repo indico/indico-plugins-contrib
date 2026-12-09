@@ -158,6 +158,9 @@ class AllRegistrationsList:
             for registration in registrations
         ]
 
+    def get_registrations(self, ids):
+        return self._build_query().filter(Registration.id.in_(ids)).all()
+
     def _build_query(self):
         if not self.regforms:
             return Registration.query.filter(db.false())

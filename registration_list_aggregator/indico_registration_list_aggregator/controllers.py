@@ -8,9 +8,11 @@
 from flask import jsonify, session
 from webargs import fields, validate
 
+from indico.core import signals
 from indico.modules.categories.controllers.base import RHManageCategoryBase
 from indico.modules.events import Event
 from indico.modules.events.registration.controllers.management import RHManageRegFormsBase
+from indico.modules.events.registration.models.registrations import RegistrationState
 from indico.web.args import use_kwargs
 
 from indico_registration_list_aggregator.lists import AllRegistrationsList, parse_filter_args
@@ -79,6 +81,23 @@ class RHAllRegistrationsSelection(RHManageRegFormsBase):
     def _process(self, filters, search):
         registrations_list = AllRegistrationsList([self.event], session.user)
         return jsonify(registrations_list.get_selection(parse_filter_args(filters), search))
+
+
+class RHAllRegistrationsCheckIn(RHManageRegFormsBase):
+    """Set or reset the check-in of the selected registrations of the event."""
+
+    @use_kwargs({
+        'registration_ids': fields.List(fields.Int(), required=True),
+        'checked_in': fields.Bool(required=True),
+    })
+    def _process(self, registration_ids, checked_in):
+        registrations_list = AllRegistrationsList([self.event], session.user)
+        for registration in registrations_list.get_registrations(registration_ids):
+            if registration.state not in (RegistrationState.complete, RegistrationState.unpaid):
+                continue
+            registration.checked_in = checked_in
+            signals.event.registration_checkin_updated.send(registration)
+        return '', 204
 
 
 class RHCategoryRegistrations(RHManageCategoryBase):
