@@ -9,6 +9,7 @@ from indico.core.plugins import IndicoPluginBlueprint
 
 from indico_registration_list_aggregator.controllers import (
     RHAllRegistrations,
+    RHAllRegistrationsCheckIn,
     RHAllRegistrationsColumns,
     RHAllRegistrationsData,
     RHAllRegistrationsSelection,
@@ -36,6 +37,12 @@ blueprint.add_url_rule(
     '/event/<int:event_id>/manage/registration/api/all-registrations/selection',
     'api_all_registrations_selection',
     RHAllRegistrationsSelection,
+)
+blueprint.add_url_rule(
+    '/event/<int:event_id>/manage/registration/api/all-registrations/check-in',
+    'api_all_registrations_check_in',
+    RHAllRegistrationsCheckIn,
+    methods=('POST',),
 )
 blueprint.add_url_rule(
     '/category/<int:category_id>/manage/registrations/', 'category_registrations', RHCategoryRegistrations

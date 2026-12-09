@@ -7,6 +7,8 @@
 
 import pytest
 
+from indico.modules.events.registration.models.registrations import RegistrationState
+
 
 EVENT_URLS = (
     '/event/{id}/manage/registration/all-registrations/',
@@ -20,6 +22,7 @@ CATEGORY_URLS = (
     '/category/{id}/manage/api/registrations/columns',
     '/category/{id}/manage/api/registrations/selection',
 )
+CHECK_IN_URL = '/event/{id}/manage/registration/api/all-registrations/check-in'
 
 
 @pytest.fixture
@@ -142,3 +145,55 @@ def test_category_breadcrumbs(dummy_category, create_category, dummy_user, login
     login(dummy_user)
     page = test_client.get(f'/category/{subcategory.id}/manage/registrations/').text
     assert f'href="/category/{dummy_category.id}/manage/registrations/"' in page
+
+
+@pytest.mark.usefixtures('no_csrf_check')
+@pytest.mark.parametrize(
+    ('permission', 'status'),
+    (
+        (None, 403),
+        ('registration', 204),
+        ('registration_checkin', 403),
+    ),
+)
+def test_check_in_access(dummy_event, create_user, login, test_client, permission, status):
+    user = create_user(420)
+    if permission:
+        dummy_event.update_principal(user, permissions={permission})
+    login(user)
+    url = CHECK_IN_URL.format(id=dummy_event.id)
+    assert test_client.post(url, json={'registration_ids': [], 'checked_in': True}).status_code == status
+
+
+@pytest.mark.usefixtures('no_csrf_check')
+def test_check_in(dummy_event, create_event, create_regform, create_reg, dummy_user, login, test_client):
+    dummy_event.update_principal(dummy_user, full_access=True)
+    regform = create_regform(dummy_event)
+    registrations = (
+        create_reg(regform, 'Alice'),
+        create_reg(regform, 'Bob', state=RegistrationState.unpaid),
+        create_reg(regform, 'Carol', state=RegistrationState.pending),
+        create_reg(regform, 'Dave', state=RegistrationState.withdrawn),
+        create_reg(create_regform(dummy_event, title='Other form'), 'Eve'),
+        create_reg(create_regform(create_event()), 'Frank'),
+    )
+    ids = [registration.id for registration in registrations]
+    login(dummy_user)
+    url = CHECK_IN_URL.format(id=dummy_event.id)
+
+    assert test_client.post(url, json={'registration_ids': ids, 'checked_in': True}).status_code == 204
+    assert [registration.checked_in for registration in registrations] == [True, True, False, False, True, False]
+    assert registrations[0].checked_in_dt is not None
+    summaries = [entry.summary for entry in dummy_event.log_entries]
+    assert sorted(summary for summary in summaries if summary.endswith('checked in')) == [
+        '"Alice Test" has been checked in',
+        '"Bob Test" has been checked in',
+        '"Eve Test" has been checked in',
+    ]
+
+    assert test_client.post(url, json={'registration_ids': ids, 'checked_in': False}).status_code == 204
+    assert not any(registration.checked_in for registration in registrations)
+    assert registrations[0].checked_in_dt is None
+
+    assert test_client.post(url, json={'registration_ids': ids}).status_code == 422
+    assert test_client.get(url).status_code == 405

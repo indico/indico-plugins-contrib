@@ -49,6 +49,12 @@
   }
 }
 
+.busy {
+  opacity: 0.5;
+  pointer-events: none;
+  transition: opacity 0.2s 0.2s;
+}
+
 .delayed-loader {
   animation: delayed-appear 0s 0.5s both;
 }

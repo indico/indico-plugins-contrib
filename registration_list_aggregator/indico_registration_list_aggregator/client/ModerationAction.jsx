@@ -16,12 +16,11 @@ import {Dropdown, Message} from 'semantic-ui-react';
 import {RequestConfirm} from 'indico/react/components';
 import {FinalCheckbox, FinalTextArea} from 'indico/react/forms';
 import {FinalModalForm} from 'indico/react/forms/final-form';
-import {handleAxiosError} from 'indico/utils/axios';
 
 import {keepOpenOnDisabledClick, postPerForm} from './actions';
 import {Translate} from './i18n';
 
-export default function ModerationAction({selectedRegistrations, onDone}) {
+export default function ModerationAction({selectedRegistrations, onRun}) {
   const [running, setRunning] = useState(false);
   const [dialog, setDialog] = useState(null);
   const pending = selectedRegistrations.filter(r => r.state_name === 'pending');
@@ -35,12 +34,7 @@ export default function ModerationAction({selectedRegistrations, onDone}) {
 
   const run = async (registrations, urlFunc, fields) => {
     setRunning(true);
-    try {
-      await postPerForm(registrations, urlFunc, fields);
-    } catch (error) {
-      handleAxiosError(error);
-    }
-    await onDone();
+    await onRun(() => postPerForm(registrations, urlFunc, fields));
     setRunning(false);
     setDialog(null);
   };
@@ -135,5 +129,5 @@ export default function ModerationAction({selectedRegistrations, onDone}) {
 
 ModerationAction.propTypes = {
   selectedRegistrations: PropTypes.arrayOf(PropTypes.object).isRequired,
-  onDone: PropTypes.func.isRequired,
+  onRun: PropTypes.func.isRequired,
 };
