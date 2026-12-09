@@ -5,10 +5,6 @@
 // redistribute them and/or modify them under the terms of the;
 // MIT License see the LICENSE file for more details.
 
-import approveURL from 'indico-url:event_registration.registrations_approve';
-import rejectURL from 'indico-url:event_registration.registrations_reject';
-import resetURL from 'indico-url:event_registration.registrations_reset';
-
 import PropTypes from 'prop-types';
 import React, {useState} from 'react';
 import {Dropdown, Message} from 'semantic-ui-react';
@@ -16,11 +12,59 @@ import {Dropdown, Message} from 'semantic-ui-react';
 import {RequestConfirm} from 'indico/react/components';
 import {FinalCheckbox, FinalTextArea} from 'indico/react/forms';
 import {FinalModalForm} from 'indico/react/forms/final-form';
+import {indicoAxios} from 'indico/utils/axios';
 
-import {keepOpenOnDisabledClick, postPerForm} from './actions';
-import {Translate} from './i18n';
+import {keepOpenOnDisabledClick} from './actions';
+import {PluralTranslate, Translate} from './i18n';
 
-export default function ModerationAction({selectedRegistrations, onRun}) {
+const notPendingMessage = count =>
+  PluralTranslate.string(
+    '{count} registration was not pending and has been skipped.',
+    '{count} registrations were not pending and have been skipped.',
+    count,
+    {count}
+  );
+
+const MESSAGES = {
+  approve: {
+    changed: count =>
+      PluralTranslate.string(
+        '{count} registration was approved.',
+        '{count} registrations were approved.',
+        count,
+        {count}
+      ),
+    skipped: notPendingMessage,
+  },
+  reject: {
+    changed: count =>
+      PluralTranslate.string(
+        '{count} registration was rejected.',
+        '{count} registrations were rejected.',
+        count,
+        {count}
+      ),
+    skipped: notPendingMessage,
+  },
+  reset: {
+    changed: count =>
+      PluralTranslate.string(
+        '{count} registration was reset.',
+        '{count} registrations were reset.',
+        count,
+        {count}
+      ),
+    skipped: count =>
+      PluralTranslate.string(
+        '{count} registration cannot be reset and has been skipped.',
+        '{count} registrations cannot be reset and have been skipped.',
+        count,
+        {count}
+      ),
+  },
+};
+
+export default function ModerationAction({selectedRegistrations, moderateUrl, onRun}) {
   const [running, setRunning] = useState(false);
   const [dialog, setDialog] = useState(null);
   const pending = selectedRegistrations.filter(r => r.state_name === 'pending');
@@ -32,9 +76,17 @@ export default function ModerationAction({selectedRegistrations, onRun}) {
   const mixedModeration =
     new Set(selectedRegistrations.map(r => r.form_moderation_enabled)).size > 1;
 
-  const run = async (registrations, urlFunc, fields) => {
+  const run = async (action, registrations, fields = {}) => {
     setRunning(true);
-    await onRun(() => postPerForm(registrations, urlFunc, fields));
+    await onRun(
+      () =>
+        indicoAxios.post(moderateUrl, {
+          registration_ids: registrations.map(r => r.id),
+          action,
+          ...fields,
+        }),
+      MESSAGES[action]
+    );
     setRunning(false);
     setDialog(null);
   };
@@ -73,7 +125,7 @@ export default function ModerationAction({selectedRegistrations, onRun}) {
         open={dialog === 'approve'}
         header={Translate.string('Approve registrations')}
         confirmText={Translate.string('Approve')}
-        requestFunc={() => run(pending, approveURL)}
+        requestFunc={() => run('approve', pending)}
         onClose={() => setDialog(null)}
       >
         <Translate>
@@ -91,10 +143,9 @@ export default function ModerationAction({selectedRegistrations, onRun}) {
           initialValues={{rejection_reason: '', attach_rejection_reason: false}}
           onClose={() => setDialog(null)}
           onSubmit={values =>
-            run(pending, rejectURL, {
+            run('reject', pending, {
               rejection_reason: values.rejection_reason || '',
-              ...(values.attach_rejection_reason ? {attach_rejection_reason: 'y'} : {}),
-              submitted: '1',
+              attach_rejection_reason: values.attach_rejection_reason,
             })
           }
         >
@@ -118,7 +169,7 @@ export default function ModerationAction({selectedRegistrations, onRun}) {
         header={Translate.string('Reset registrations')}
         confirmText={Translate.string('Reset')}
         negative
-        requestFunc={() => run(resettable, resetURL)}
+        requestFunc={() => run('reset', resettable)}
         onClose={() => setDialog(null)}
       >
         <Translate>Do you really want to reset the selected registrations?</Translate>
@@ -129,5 +180,6 @@ export default function ModerationAction({selectedRegistrations, onRun}) {
 
 ModerationAction.propTypes = {
   selectedRegistrations: PropTypes.arrayOf(PropTypes.object).isRequired,
+  moderateUrl: PropTypes.string.isRequired,
   onRun: PropTypes.func.isRequired,
 };

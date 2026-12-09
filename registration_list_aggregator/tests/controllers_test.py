@@ -23,6 +23,10 @@ CATEGORY_URLS = (
     '/category/{id}/manage/api/registrations/selection',
 )
 CHECK_IN_URL = '/event/{id}/manage/registration/api/all-registrations/check-in'
+MODERATE_URLS = {
+    'event': '/event/{id}/manage/registration/api/all-registrations/moderate',
+    'category': '/category/{id}/manage/api/registrations/moderate',
+}
 
 
 @pytest.fixture
@@ -131,11 +135,16 @@ def test_pages_render(dummy_event, dummy_category, dummy_user, login, test_clien
     login(dummy_user)
     page = test_client.get(f'/event/{dummy_event.id}/manage/registration/all-registrations/').text
     assert 'setupAllRegistrations' in page
-    for url in ('api/all-registrations"', 'api/all-registrations/columns"', 'api/all-registrations/selection"'):
+    for url in (
+        'api/all-registrations"',
+        'api/all-registrations/columns"',
+        'api/all-registrations/selection"',
+        'api/all-registrations/moderate"',
+    ):
         assert f'/event/{dummy_event.id}/manage/registration/{url}' in page
     page = test_client.get(f'/category/{dummy_category.id}/manage/registrations/').text
     assert '"multiEvent":true' in page
-    for url in ('registrations"', 'registrations/columns"', 'registrations/selection"'):
+    for url in ('registrations"', 'registrations/columns"', 'registrations/selection"', 'registrations/moderate"'):
         assert f'/category/{dummy_category.id}/manage/api/{url}' in page
 
 
@@ -152,7 +161,7 @@ def test_category_breadcrumbs(dummy_category, create_category, dummy_user, login
     ('permission', 'status'),
     (
         (None, 403),
-        ('registration', 204),
+        ('registration', 200),
         ('registration_checkin', 403),
     ),
 )
@@ -181,7 +190,8 @@ def test_check_in(dummy_event, create_event, create_regform, create_reg, dummy_u
     login(dummy_user)
     url = CHECK_IN_URL.format(id=dummy_event.id)
 
-    assert test_client.post(url, json={'registration_ids': ids, 'checked_in': True}).status_code == 204
+    resp = test_client.post(url, json={'registration_ids': ids, 'checked_in': True})
+    assert resp.json == {'changed': 3, 'skipped': 2}
     assert [registration.checked_in for registration in registrations] == [True, True, False, False, True, False]
     assert registrations[0].checked_in_dt is not None
     summaries = [entry.summary for entry in dummy_event.log_entries]
@@ -191,9 +201,106 @@ def test_check_in(dummy_event, create_event, create_regform, create_reg, dummy_u
         '"Eve Test" has been checked in',
     ]
 
-    assert test_client.post(url, json={'registration_ids': ids, 'checked_in': False}).status_code == 204
+    assert test_client.post(url, json={'registration_ids': ids, 'checked_in': False}).status_code == 200
     assert not any(registration.checked_in for registration in registrations)
     assert registrations[0].checked_in_dt is None
 
     assert test_client.post(url, json={'registration_ids': ids}).status_code == 422
     assert test_client.get(url).status_code == 405
+
+
+@pytest.mark.usefixtures('no_csrf_check')
+@pytest.mark.parametrize(
+    ('permission', 'status'),
+    (
+        (None, 403),
+        ('registration', 200),
+        ('registration_moderation', 403),
+    ),
+)
+def test_moderate_event_access(dummy_event, create_user, login, test_client, permission, status):
+    user = create_user(420)
+    if permission:
+        dummy_event.update_principal(user, permissions={permission})
+    login(user)
+    url = MODERATE_URLS['event'].format(id=dummy_event.id)
+    assert test_client.post(url, json={'registration_ids': [], 'action': 'approve'}).status_code == status
+
+
+@pytest.mark.usefixtures('no_csrf_check')
+@pytest.mark.parametrize(('manager', 'status'), ((None, 403), ('event', 403), ('category', 200)))
+def test_moderate_category_access(dummy_category, dummy_event, create_user, login, test_client, manager, status):
+    user = create_user(420)
+    if manager == 'category':
+        dummy_category.update_principal(user, full_access=True)
+    elif manager == 'event':
+        dummy_event.update_principal(user, full_access=True)
+    login(user)
+    url = MODERATE_URLS['category'].format(id=dummy_category.id)
+    assert test_client.post(url, json={'registration_ids': [], 'action': 'approve'}).status_code == status
+
+
+@pytest.mark.usefixtures('no_csrf_check')
+def test_moderate_approve_reject(
+    dummy_event, create_event, create_regform, create_reg, dummy_user, login, test_client, mocker
+):
+    notify = mocker.patch('indico_registration_list_aggregator.controllers.notify_registration_state_update')
+    dummy_event.update_principal(dummy_user, full_access=True)
+    regform = create_regform(dummy_event)
+    regform.moderation_enabled = True
+    alice = create_reg(regform, 'Alice', state=RegistrationState.pending)
+    bob = create_reg(regform, 'Bob', state=RegistrationState.pending)
+    carol = create_reg(regform, 'Carol')
+    other_event = create_reg(create_regform(create_event()), 'Dave', state=RegistrationState.pending)
+    login(dummy_user)
+    url = MODERATE_URLS['event'].format(id=dummy_event.id)
+
+    resp = test_client.post(url, json={'registration_ids': [alice.id, carol.id, other_event.id], 'action': 'approve'})
+    assert resp.json == {'changed': 1, 'skipped': 1}
+    assert alice.state == RegistrationState.complete
+    assert other_event.state == RegistrationState.pending
+    notify.assert_called_once_with(alice, attach_rejection_reason=False, from_management=True)
+
+    resp = test_client.post(
+        url,
+        json={
+            'registration_ids': [bob.id],
+            'action': 'reject',
+            'rejection_reason': 'Full',
+            'attach_rejection_reason': True,
+        },
+    )
+    assert resp.json == {'changed': 1, 'skipped': 0}
+    assert bob.state == RegistrationState.rejected
+    assert bob.rejection_reason == 'Full'
+    notify.assert_called_with(bob, attach_rejection_reason=True, from_management=True)
+
+    assert test_client.post(url, json={'registration_ids': [bob.id], 'action': 'delete'}).status_code == 422
+
+
+@pytest.mark.usefixtures('no_csrf_check')
+def test_moderate_reset(dummy_category, create_event, create_regform, create_reg, dummy_user, login, test_client):
+    dummy_category.update_principal(dummy_user, full_access=True)
+    moderated = create_regform(create_event(category=dummy_category))
+    moderated.moderation_enabled = True
+    unmoderated = create_regform(create_event(category=dummy_category))
+    registrations = (
+        create_reg(moderated, 'Alice', state=RegistrationState.rejected),
+        create_reg(moderated, 'Bob', state=RegistrationState.withdrawn),
+        create_reg(moderated, 'Carol', checked_in=True),
+        create_reg(moderated, 'Dave', state=RegistrationState.pending),
+        create_reg(unmoderated, 'Eve'),
+    )
+    login(dummy_user)
+    url = MODERATE_URLS['category'].format(id=dummy_category.id)
+
+    resp = test_client.post(url, json={'registration_ids': [r.id for r in registrations], 'action': 'reset'})
+    assert resp.json == {'changed': 3, 'skipped': 2}
+    assert [r.state for r in registrations] == [
+        RegistrationState.pending,
+        RegistrationState.pending,
+        RegistrationState.pending,
+        RegistrationState.pending,
+        RegistrationState.complete,
+    ]
+    assert not registrations[2].checked_in

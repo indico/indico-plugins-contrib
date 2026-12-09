@@ -12,10 +12,12 @@ from indico_registration_list_aggregator.controllers import (
     RHAllRegistrationsCheckIn,
     RHAllRegistrationsColumns,
     RHAllRegistrationsData,
+    RHAllRegistrationsModerate,
     RHAllRegistrationsSelection,
     RHCategoryRegistrations,
     RHCategoryRegistrationsColumns,
     RHCategoryRegistrationsData,
+    RHCategoryRegistrationsModerate,
     RHCategoryRegistrationsSelection,
 )
 
@@ -45,6 +47,12 @@ blueprint.add_url_rule(
     methods=('POST',),
 )
 blueprint.add_url_rule(
+    '/event/<int:event_id>/manage/registration/api/all-registrations/moderate',
+    'api_all_registrations_moderate',
+    RHAllRegistrationsModerate,
+    methods=('POST',),
+)
+blueprint.add_url_rule(
     '/category/<int:category_id>/manage/registrations/', 'category_registrations', RHCategoryRegistrations
 )
 blueprint.add_url_rule(
@@ -59,4 +67,10 @@ blueprint.add_url_rule(
     '/category/<int:category_id>/manage/api/registrations/selection',
     'api_category_registrations_selection',
     RHCategoryRegistrationsSelection,
+)
+blueprint.add_url_rule(
+    '/category/<int:category_id>/manage/api/registrations/moderate',
+    'api_category_registrations_moderate',
+    RHCategoryRegistrationsModerate,
+    methods=('POST',),
 )

@@ -11,6 +11,7 @@
             'dataUrl': url_for_plugin('.api_all_registrations', event),
             'columnsUrl': url_for_plugin('.api_all_registrations_columns', event),
             'selectionUrl': url_for_plugin('.api_all_registrations_selection', event),
+            'moderateUrl': url_for_plugin('.api_all_registrations_moderate', event),
         } | tojson }});
     </script>
 {% endblock %}
