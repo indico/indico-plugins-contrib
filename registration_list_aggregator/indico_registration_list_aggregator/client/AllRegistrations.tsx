@@ -15,6 +15,7 @@ import {handleAxiosError, indicoAxios} from 'indico/utils/axios';
 
 import CheckInAction from './CheckInAction';
 import {buildColumns, DEFAULT_COLUMNS, filterArgs} from './columns';
+import {PluralTranslate} from './i18n';
 import ModerationAction from './ModerationAction';
 import RegistrationTable from './RegistrationTable';
 import RegistrationToolbar from './RegistrationToolbar';
@@ -25,12 +26,21 @@ import './AllRegistrations.module.scss';
 
 const NO_SELECTION: Selection = {ids: new Set(), all: null};
 
+const lockedMessage = (count: number) =>
+  PluralTranslate.string(
+    '{count} registration is in a locked event and has been skipped.',
+    '{count} registrations are in a locked event and have been skipped.',
+    count,
+    {count}
+  );
+
 interface AllRegistrationsProps {
   dataUrl: string;
   columnsUrl: string;
   selectionUrl: string;
   moderateUrl: string;
   multiEvent?: boolean;
+  locked?: boolean;
 }
 
 export default function AllRegistrations({
@@ -39,6 +49,7 @@ export default function AllRegistrations({
   selectionUrl,
   moderateUrl,
   multiEvent = false,
+  locked = false,
 }: AllRegistrationsProps) {
   const [query, setQuery] = useState<Query>({
     filters: {},
@@ -124,6 +135,7 @@ export default function AllRegistrations({
       setActionResult({
         changed: data.changed ? messages.changed(data.changed) : null,
         skipped: data.skipped ? messages.skipped(data.skipped) : null,
+        locked: data.locked ? lockedMessage(data.locked) : null,
       });
       succeeded = true;
     } catch (err) {
@@ -162,9 +174,10 @@ export default function AllRegistrations({
   const pageSelected =
     registrations.length > 0 && registrations.every(r => selection.ids.has(r.id));
   const showModeration =
-    filterOptions.forms.some(form => form.moderation_enabled) ||
-    filterOptions.states.some(state => state.value === 'pending');
-  const showCheckIn = !multiEvent;
+    !locked &&
+    (filterOptions.forms.some(form => form.moderation_enabled) ||
+      filterOptions.states.some(state => state.value === 'pending'));
+  const showCheckIn = !multiEvent && !locked;
   const busy = selectingAll || actionRunning;
 
   return (
@@ -202,6 +215,7 @@ export default function AllRegistrations({
           <>
             {actionResult.changed && <MessageBox type="success">{actionResult.changed}</MessageBox>}
             {actionResult.skipped && <MessageBox type="warning">{actionResult.skipped}</MessageBox>}
+            {actionResult.locked && <MessageBox type="warning">{actionResult.locked}</MessageBox>}
           </>,
           document.getElementById('flashed-messages')
         )}
