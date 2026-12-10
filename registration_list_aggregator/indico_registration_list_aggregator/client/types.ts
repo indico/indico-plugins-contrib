@@ -11,8 +11,6 @@ import {SemanticCOLORS} from 'semantic-ui-react';
 export interface SelectedRegistration {
   id: number;
   event_id: number;
-  form_id: number;
-  form_moderation_enabled: boolean;
   state_name: string;
   checked_in: boolean;
 }
@@ -91,11 +89,12 @@ export interface ActionMessages {
 }
 
 export type RunAction = (
-  request: () => Promise<AxiosResponse<{changed: number; skipped: number}>>,
+  request: () => Promise<AxiosResponse<{changed: number; skipped: number; locked?: number}>>,
   messages: ActionMessages
 ) => Promise<void>;
 
 export interface ActionResult {
   changed: string | null;
   skipped: string | null;
+  locked: string | null;
 }

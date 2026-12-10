@@ -135,6 +135,7 @@ def test_pages_render(dummy_event, dummy_category, dummy_user, login, test_clien
     login(dummy_user)
     page = test_client.get(f'/event/{dummy_event.id}/manage/registration/all-registrations/').text
     assert 'setupAllRegistrations' in page
+    assert '"locked":false' in page
     for url in (
         'api/all-registrations"',
         'api/all-registrations/columns"',
@@ -142,6 +143,8 @@ def test_pages_render(dummy_event, dummy_category, dummy_user, login, test_clien
         'api/all-registrations/moderate"',
     ):
         assert f'/event/{dummy_event.id}/manage/registration/{url}' in page
+    dummy_event.is_locked = True
+    assert '"locked":true' in test_client.get(f'/event/{dummy_event.id}/manage/registration/all-registrations/').text
     page = test_client.get(f'/category/{dummy_category.id}/manage/registrations/').text
     assert '"multiEvent":true' in page
     for url in ('registrations"', 'registrations/columns"', 'registrations/selection"', 'registrations/moderate"'):
@@ -256,7 +259,7 @@ def test_moderate_approve_reject(
     url = MODERATE_URLS['event'].format(id=dummy_event.id)
 
     resp = test_client.post(url, json={'registration_ids': [alice.id, carol.id, other_event.id], 'action': 'approve'})
-    assert resp.json == {'changed': 1, 'skipped': 1}
+    assert resp.json == {'changed': 1, 'skipped': 1, 'locked': 0}
     assert alice.state == RegistrationState.complete
     assert other_event.state == RegistrationState.pending
     notify.assert_called_once_with(alice, attach_rejection_reason=False, from_management=True)
@@ -270,7 +273,7 @@ def test_moderate_approve_reject(
             'attach_rejection_reason': True,
         },
     )
-    assert resp.json == {'changed': 1, 'skipped': 0}
+    assert resp.json == {'changed': 1, 'skipped': 0, 'locked': 0}
     assert bob.state == RegistrationState.rejected
     assert bob.rejection_reason == 'Full'
     notify.assert_called_with(bob, attach_rejection_reason=True, from_management=True)
@@ -289,21 +292,31 @@ def test_moderate_reset(dummy_category, create_event, create_regform, create_reg
         create_reg(moderated, 'Bob', state=RegistrationState.withdrawn),
         create_reg(moderated, 'Carol', checked_in=True),
         create_reg(moderated, 'Dave', state=RegistrationState.pending),
-        create_reg(unmoderated, 'Eve'),
+        create_reg(unmoderated, 'Eve', checked_in=True),
+        create_reg(unmoderated, 'Hank', state=RegistrationState.unpaid),
         create_reg(moderated, 'Frank', state=RegistrationState.rejected),
     )
-    create_reg(moderated, 'Frank').email = registrations[5].email
+    create_reg(moderated, 'Frank').email = registrations[6].email
+    locked_event = create_event(category=dummy_category)
+    locked_form = create_regform(locked_event)
+    locked_form.moderation_enabled = True
+    locked = create_reg(locked_form, 'Gina', state=RegistrationState.rejected)
+    locked_event.is_locked = True
     login(dummy_user)
     url = MODERATE_URLS['category'].format(id=dummy_category.id)
 
-    resp = test_client.post(url, json={'registration_ids': [r.id for r in registrations], 'action': 'reset'})
-    assert resp.json == {'changed': 3, 'skipped': 3}
+    ids = [r.id for r in (*registrations, locked)]
+    resp = test_client.post(url, json={'registration_ids': ids, 'action': 'reset'})
+    assert resp.json == {'changed': 6, 'skipped': 1, 'locked': 1}
+    assert locked.state == RegistrationState.rejected
     assert [r.state for r in registrations] == [
         RegistrationState.pending,
         RegistrationState.pending,
         RegistrationState.pending,
         RegistrationState.pending,
         RegistrationState.complete,
+        RegistrationState.pending,
         RegistrationState.rejected,
     ]
     assert not registrations[2].checked_in
+    assert not registrations[4].checked_in

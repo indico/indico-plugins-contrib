@@ -145,7 +145,6 @@ class AllRegistrationsList:
         return {'registrations': rows, 'total': total}
 
     def get_selection(self, filters, search):
-        regforms = {regform.id: regform for regform in self.regforms}
         registrations = (
             self._build_query().filter(*self._get_filter_criteria(filters, search)).order_by(Registration.id).all()
         )
@@ -153,8 +152,6 @@ class AllRegistrationsList:
             {
                 'id': registration.id,
                 'event_id': registration.event_id,
-                'form_id': registration.registration_form_id,
-                'form_moderation_enabled': regforms[registration.registration_form_id].moderation_enabled,
                 'state_name': registration.state.name,
                 'checked_in': registration.checked_in,
             }
@@ -329,9 +326,7 @@ class AllRegistrationsList:
             'event_id': regform.event.id,
             'event_title': regform.event.title,
             'event_url': url_for_plugin('registration_list_aggregator.all_registrations', regform.event),
-            'form_id': regform.id,
             'form_title': regform.title,
-            'form_moderation_enabled': regform.moderation_enabled,
             'form_url': url_for('event_registration.manage_reglist', regform),
             'state': registration.state.title,
             'state_name': registration.state.name,

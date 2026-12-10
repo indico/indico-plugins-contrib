@@ -51,20 +51,14 @@ def _get_category_events(category):
     )
 
 
-def _can_reset(registration):
-    if registration.state in (RegistrationState.rejected, RegistrationState.withdrawn):
-        return not registration.has_conflict()
-    return (
-        registration.state in (RegistrationState.complete, RegistrationState.unpaid)
-        and registration.registration_form.moderation_enabled
-    )
-
-
 def _moderate(events, registration_ids, action, rejection_reason, attach_rejection_reason):
-    changed = skipped = 0
+    changed = skipped = locked = 0
     for registration in AllRegistrationsList(events, session.user).get_registrations(registration_ids):
+        if registration.event.is_locked:
+            locked += 1
+            continue
         if action == 'reset':
-            if not _can_reset(registration):
+            if registration.has_conflict():
                 skipped += 1
                 continue
             registration.reset_state()
@@ -84,7 +78,7 @@ def _moderate(events, registration_ids, action, rejection_reason, attach_rejecti
             logger.info('Registration %s was %sd by %s', registration, action, session.user)
         changed += 1
     db.session.flush()
-    return jsonify(changed=changed, skipped=skipped)
+    return jsonify(changed=changed, skipped=skipped, locked=locked)
 
 
 def _rows(events, filters, search, sort, direction, page, per_page):

@@ -213,7 +213,7 @@ def test_pages(two_forms, dummy_event, dummy_user):
 def test_selection(two_forms, dummy_event, dummy_user):
     selection = AllRegistrationsList([dummy_event], dummy_user).get_selection({'field:t-shirt': ['S']}, '')
     assert {row['id'] for row in selection} == {two_forms.alice.id, two_forms.carol.id}
-    assert set(selection[0]) == {'id', 'event_id', 'form_id', 'form_moderation_enabled', 'state_name', 'checked_in'}
+    assert set(selection[0]) == {'id', 'event_id', 'state_name', 'checked_in'}
 
 
 def test_filter_registration_list_signal(two_forms, dummy_event, dummy_user):

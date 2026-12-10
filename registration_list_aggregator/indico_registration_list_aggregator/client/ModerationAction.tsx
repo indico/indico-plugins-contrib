@@ -80,13 +80,6 @@ export default function ModerationAction({
   const [running, setRunning] = useState(false);
   const [dialog, setDialog] = useState<Action | null>(null);
   const pending = selectedRegistrations.filter(r => r.state_name === 'pending');
-  const resettable = selectedRegistrations.filter(
-    r =>
-      ['rejected', 'withdrawn'].includes(r.state_name) ||
-      (['complete', 'unpaid'].includes(r.state_name) && r.form_moderation_enabled)
-  );
-  const mixedModeration =
-    new Set(selectedRegistrations.map(r => r.form_moderation_enabled)).size > 1;
 
   const run = async (
     action: Action,
@@ -119,19 +112,18 @@ export default function ModerationAction({
           <Dropdown.Item
             icon="check"
             text={Translate.string('Approve registrations')}
-            disabled={mixedModeration || pending.length === 0}
+            disabled={pending.length === 0}
             onClick={() => setDialog('approve')}
           />
           <Dropdown.Item
             icon="close"
             text={Translate.string('Reject registrations')}
-            disabled={mixedModeration || pending.length === 0}
+            disabled={pending.length === 0}
             onClick={() => setDialog('reject')}
           />
           <Dropdown.Item
             icon="redo"
             text={Translate.string('Reset registrations')}
-            disabled={mixedModeration || resettable.length === 0}
             onClick={() => setDialog('reset')}
           />
         </Dropdown.Menu>
@@ -185,7 +177,7 @@ export default function ModerationAction({
         header={Translate.string('Reset registrations')}
         confirmText={Translate.string('Reset')}
         negative
-        requestFunc={() => run('reset', resettable)}
+        requestFunc={() => run('reset', selectedRegistrations)}
         onClose={() => setDialog(null)}
       >
         <Translate>Do you really want to reset the selected registrations?</Translate>
