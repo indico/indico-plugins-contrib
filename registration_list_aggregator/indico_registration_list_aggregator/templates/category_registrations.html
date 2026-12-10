@@ -1,0 +1,18 @@
+{% extends 'categories/management/full_width_base.html' %}
+
+{% block title %}
+    {%- trans %}Registrations{% endtrans -%}
+{% endblock %}
+
+{% block content %}
+    <div id="all-registrations"></div>
+    <script>
+        setupAllRegistrations(document.querySelector('#all-registrations'), {{ {
+            'multiEvent': true,
+            'dataUrl': url_for_plugin('.api_category_registrations', category),
+            'columnsUrl': url_for_plugin('.api_category_registrations_columns', category),
+            'selectionUrl': url_for_plugin('.api_category_registrations_selection', category),
+            'moderateUrl': url_for_plugin('.api_category_registrations_moderate', category),
+        } | tojson }});
+    </script>
+{% endblock %}
