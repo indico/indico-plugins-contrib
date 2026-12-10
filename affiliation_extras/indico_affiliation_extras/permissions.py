@@ -8,6 +8,11 @@
 # Focal points get `FOCAL_POINT_PERMISSIONS` dynamically via `acl.can_manage` (no ACL entry), bounded
 # by the blacklist signals; any genuine registration grant prevails.
 
+from indico.core.db import db
+from indico.modules.categories.models.categories import Category
+from indico.modules.categories.models.principals import CategoryPrincipal
+from indico.modules.events.models.events import Event
+from indico.modules.events.models.principals import EventPrincipal
 from indico.modules.events.registration import REGISTRATION_PERMISSIONS
 from indico.util.user import iter_acl
 
@@ -17,6 +22,8 @@ from indico_affiliation_extras.settings import event_settings
 
 
 FOCAL_POINT_PERMISSIONS = ('registration_edit', 'registration_moderation')
+# Registration permissions whose pages open a user picker; holders of other event permissions stay bounded.
+USER_SEARCH_EVENT_PERMISSIONS = ('registration', 'registration_edit')
 
 
 def focal_point_management_enabled(regform):
@@ -55,6 +62,28 @@ def has_genuine_registration_management(event, user):
         user in entry.principal
         and any(entry.has_management_permission(permission, explicit=True) for permission in REGISTRATION_PERMISSIONS)
         for entry in iter_acl(event.acl_entries)
+    )
+
+
+def has_genuine_management(user):
+    """Whether ``user`` holds a real grant (not the dynamic focal-point one) to manage registrations or add events."""
+    # Only direct ACL entries count, not those inherited through groups or roles.
+    manages_registrations = (
+        user.in_event_acls
+        .join(Event)
+        .filter(
+            ~Event.is_deleted,
+            db.or_(*(EventPrincipal.has_management_permission(p) for p in USER_SEARCH_EVENT_PERMISSIONS)),
+        )
+        .has_rows()
+    )
+    if manages_registrations:
+        return True
+    return (
+        user.in_category_acls
+        .join(Category)
+        .filter(~Category.is_deleted, CategoryPrincipal.has_management_permission('create'))
+        .has_rows()
     )
 
 
