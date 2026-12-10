@@ -7,7 +7,6 @@
 
 import checkInURL from 'indico-url:plugin_registration_list_aggregator.api_all_registrations_check_in';
 
-import PropTypes from 'prop-types';
 import React, {useState} from 'react';
 import {Dropdown} from 'semantic-ui-react';
 
@@ -16,10 +15,11 @@ import {indicoAxios} from 'indico/utils/axios';
 
 import {keepOpenOnDisabledClick} from './actions';
 import {PluralTranslate, Translate} from './i18n';
+import {ActionMessages, RunAction, SelectedRegistration} from './types';
 
 const CAN_CHECK_IN = ['complete', 'unpaid'];
 
-const skippedMessage = count =>
+const skippedMessage = (count: number) =>
   PluralTranslate.string(
     '{count} registration cannot be checked in and has been skipped.',
     '{count} registrations cannot be checked in and have been skipped.',
@@ -27,7 +27,7 @@ const skippedMessage = count =>
     {count}
   );
 
-const MESSAGES = {
+const MESSAGES: Record<'checkIn' | 'reset', ActionMessages> = {
   checkIn: {
     changed: count =>
       PluralTranslate.string(
@@ -50,7 +50,12 @@ const MESSAGES = {
   },
 };
 
-export default function CheckInAction({selectedRegistrations, onRun}) {
+interface CheckInActionProps {
+  selectedRegistrations: SelectedRegistration[];
+  onRun: RunAction;
+}
+
+export default function CheckInAction({selectedRegistrations, onRun}: CheckInActionProps) {
   const [running, setRunning] = useState(false);
   const [confirmingReset, setConfirmingReset] = useState(false);
   const notCheckedIn = selectedRegistrations.filter(
@@ -58,7 +63,7 @@ export default function CheckInAction({selectedRegistrations, onRun}) {
   );
   const checkedIn = selectedRegistrations.filter(r => r.checked_in);
 
-  const run = async newCheckedIn => {
+  const run = async (newCheckedIn: boolean) => {
     const targets = newCheckedIn ? notCheckedIn : checkedIn;
     setRunning(true);
     await onRun(
@@ -110,8 +115,3 @@ export default function CheckInAction({selectedRegistrations, onRun}) {
     </>
   );
 }
-
-CheckInAction.propTypes = {
-  selectedRegistrations: PropTypes.arrayOf(PropTypes.object).isRequired,
-  onRun: PropTypes.func.isRequired,
-};

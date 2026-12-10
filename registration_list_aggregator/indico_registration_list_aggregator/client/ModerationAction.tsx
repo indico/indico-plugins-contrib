@@ -5,7 +5,6 @@
 // redistribute them and/or modify them under the terms of the;
 // MIT License see the LICENSE file for more details.
 
-import PropTypes from 'prop-types';
 import React, {useState} from 'react';
 import {Dropdown, Message} from 'semantic-ui-react';
 
@@ -16,8 +15,11 @@ import {indicoAxios} from 'indico/utils/axios';
 
 import {keepOpenOnDisabledClick} from './actions';
 import {PluralTranslate, Translate} from './i18n';
+import {ActionMessages, RunAction, SelectedRegistration} from './types';
 
-const notPendingMessage = count =>
+type Action = 'approve' | 'reject' | 'reset';
+
+const notPendingMessage = (count: number) =>
   PluralTranslate.string(
     '{count} registration was not pending and has been skipped.',
     '{count} registrations were not pending and have been skipped.',
@@ -25,7 +27,7 @@ const notPendingMessage = count =>
     {count}
   );
 
-const MESSAGES = {
+const MESSAGES: Record<Action, ActionMessages> = {
   approve: {
     changed: count =>
       PluralTranslate.string(
@@ -54,7 +56,7 @@ const MESSAGES = {
         count,
         {count}
       ),
-    skipped: count =>
+    skipped: (count: number) =>
       PluralTranslate.string(
         '{count} registration cannot be reset and has been skipped.',
         '{count} registrations cannot be reset and have been skipped.',
@@ -64,9 +66,19 @@ const MESSAGES = {
   },
 };
 
-export default function ModerationAction({selectedRegistrations, moderateUrl, onRun}) {
+interface ModerationActionProps {
+  selectedRegistrations: SelectedRegistration[];
+  moderateUrl: string;
+  onRun: RunAction;
+}
+
+export default function ModerationAction({
+  selectedRegistrations,
+  moderateUrl,
+  onRun,
+}: ModerationActionProps) {
   const [running, setRunning] = useState(false);
-  const [dialog, setDialog] = useState(null);
+  const [dialog, setDialog] = useState<Action | null>(null);
   const pending = selectedRegistrations.filter(r => r.state_name === 'pending');
   const resettable = selectedRegistrations.filter(
     r =>
@@ -76,7 +88,11 @@ export default function ModerationAction({selectedRegistrations, moderateUrl, on
   const mixedModeration =
     new Set(selectedRegistrations.map(r => r.form_moderation_enabled)).size > 1;
 
-  const run = async (action, registrations, fields = {}) => {
+  const run = async (
+    action: Action,
+    registrations: SelectedRegistration[],
+    fields: {rejection_reason?: string; attach_rejection_reason?: boolean} = {}
+  ) => {
     setRunning(true);
     await onRun(
       () =>
@@ -177,9 +193,3 @@ export default function ModerationAction({selectedRegistrations, moderateUrl, on
     </>
   );
 }
-
-ModerationAction.propTypes = {
-  selectedRegistrations: PropTypes.arrayOf(PropTypes.object).isRequired,
-  moderateUrl: PropTypes.string.isRequired,
-  onRun: PropTypes.func.isRequired,
-};

@@ -6,7 +6,7 @@
 // MIT License see the LICENSE file for more details.
 
 // clicks on disabled items land on the menu itself and would close the dropdown
-export function keepOpenOnDisabledClick(evt) {
+export function keepOpenOnDisabledClick(evt: React.MouseEvent) {
   if (evt.target === evt.currentTarget) {
     evt.stopPropagation();
   }

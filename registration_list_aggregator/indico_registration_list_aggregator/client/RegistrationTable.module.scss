@@ -1,0 +1,64 @@
+// This file is part of the third-party Indico plugins.
+// Copyright (C) 2026 CERN
+//
+// The third-party Indico plugins are free software; you can
+// redistribute them and/or modify them under the terms of the;
+// MIT License see the LICENSE file for more details.
+
+@use 'base/palette' as *;
+
+.table-wrapper {
+  transition: opacity 0.1s;
+
+  &.loading {
+    opacity: 0.5;
+    pointer-events: none;
+    transition: opacity 0.2s 0.2s;
+  }
+}
+
+.table {
+  margin-top: 0.5em;
+
+  :global(.ReactVirtualized__Table__headerRow) {
+    background-color: $light-gray;
+    font-weight: bold;
+    text-transform: none;
+  }
+
+  :global(.ReactVirtualized__Table__row) {
+    border-top: 1px solid $pastel-gray;
+
+    &:hover {
+      background-color: $light-blue;
+      transition: background-color 0.2s;
+    }
+  }
+
+  :global(.ReactVirtualized__Table__Grid) {
+    border-bottom: 1px solid $pastel-gray;
+    outline: none;
+  }
+
+  :global(.ReactVirtualized__Table__headerColumn),
+  :global(.ReactVirtualized__Table__rowColumn) {
+    margin: 0;
+    padding: 5px 3px;
+
+    &:first-of-type {
+      margin-left: 0;
+    }
+  }
+
+  :global(.ReactVirtualized__Table__headerColumn) {
+    padding: 10px 5px;
+  }
+}
+
+.pagination {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 2em;
+  margin-top: 1em;
+}
