@@ -87,6 +87,25 @@ def _moderate(events, registration_ids, action, rejection_reason, attach_rejecti
     return jsonify(changed=changed, skipped=skipped)
 
 
+def _rows(events, filters, search, sort, direction, page, per_page):
+    registrations_list = AllRegistrationsList(events, session.user)
+    return jsonify(
+        registrations_list.get_rows(
+            parse_filter_args(filters),
+            search,
+            sort,
+            descending=(direction == 'desc'),
+            page=page,
+            per_page=per_page,
+        )
+    )
+
+
+def _selection(events, filters, search):
+    registrations_list = AllRegistrationsList(events, session.user)
+    return jsonify(registrations_list.get_selection(parse_filter_args(filters), search))
+
+
 class RHAllRegistrations(RHManageRegFormsBase):
     """Display the list of all the registrations of the event."""
 
@@ -98,18 +117,8 @@ class RHAllRegistrationsData(RHManageRegFormsBase):
     """Return one page of the event's registrations matching the filters, as JSON."""
 
     @use_kwargs(LIST_ARGS, location='query')
-    def _process(self, filters, search, sort, direction, page, per_page):
-        registrations_list = AllRegistrationsList([self.event], session.user)
-        return jsonify(
-            registrations_list.get_rows(
-                parse_filter_args(filters),
-                search,
-                sort,
-                descending=(direction == 'desc'),
-                page=page,
-                per_page=per_page,
-            )
-        )
+    def _process(self, **kwargs):
+        return _rows([self.event], **kwargs)
 
 
 class RHAllRegistrationsColumns(RHManageRegFormsBase):
@@ -123,9 +132,8 @@ class RHAllRegistrationsSelection(RHManageRegFormsBase):
     """Return every registration of the event matching the filters, for "select all"."""
 
     @use_kwargs(FILTER_ARGS, location='query')
-    def _process(self, filters, search):
-        registrations_list = AllRegistrationsList([self.event], session.user)
-        return jsonify(registrations_list.get_selection(parse_filter_args(filters), search))
+    def _process(self, **kwargs):
+        return _selection([self.event], **kwargs)
 
 
 class RHAllRegistrationsCheckIn(RHManageRegFormsBase):
@@ -169,18 +177,8 @@ class RHCategoryRegistrationsData(RHManageCategoryBase):
     """Return one page of the category's registrations matching the filters, as JSON."""
 
     @use_kwargs(LIST_ARGS, location='query')
-    def _process(self, filters, search, sort, direction, page, per_page):
-        registrations_list = AllRegistrationsList(_get_category_events(self.category), session.user)
-        return jsonify(
-            registrations_list.get_rows(
-                parse_filter_args(filters),
-                search,
-                sort,
-                descending=(direction == 'desc'),
-                page=page,
-                per_page=per_page,
-            )
-        )
+    def _process(self, **kwargs):
+        return _rows(_get_category_events(self.category), **kwargs)
 
 
 class RHCategoryRegistrationsColumns(RHManageCategoryBase):
@@ -194,9 +192,8 @@ class RHCategoryRegistrationsSelection(RHManageCategoryBase):
     """Return every registration of the category matching the filters, for "select all"."""
 
     @use_kwargs(FILTER_ARGS, location='query')
-    def _process(self, filters, search):
-        registrations_list = AllRegistrationsList(_get_category_events(self.category), session.user)
-        return jsonify(registrations_list.get_selection(parse_filter_args(filters), search))
+    def _process(self, **kwargs):
+        return _selection(_get_category_events(self.category), **kwargs)
 
 
 class RHCategoryRegistrationsModerate(RHManageCategoryBase):

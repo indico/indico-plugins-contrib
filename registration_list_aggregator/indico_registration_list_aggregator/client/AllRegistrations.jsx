@@ -617,6 +617,18 @@ function RegistrationList({
                   rowHeight={32}
                   rowCount={registrations.length}
                   rowGetter={({index}) => registrations[index]}
+                  noRowsRenderer={() => (
+                    <MessageBox type="info">
+                      {query.search || filterArgs(query.filters).length ? (
+                        <Translate>
+                          The filtering criteria do not match with any of the existing
+                          registrations.
+                        </Translate>
+                      ) : (
+                        <Translate>There are no registrations yet.</Translate>
+                      )}
+                    </MessageBox>
+                  )}
                   sort={onChangeQuery}
                   sortBy={query.sortBy}
                   sortDirection={query.sortDirection}
@@ -629,6 +641,7 @@ function RegistrationList({
                     disableSort
                     headerRenderer={() => (
                       <Checkbox
+                        aria-label={Translate.string('Select current page')}
                         checked={pageSelected}
                         indeterminate={!pageSelected && selectedRegistrations.length > 0}
                         onChange={toggleAll}
@@ -636,6 +649,7 @@ function RegistrationList({
                     )}
                     cellRenderer={({rowData}) => (
                       <Checkbox
+                        aria-label={Translate.string('Select {name}', {name: rowData.full_name})}
                         checked={selection.ids.has(rowData.id)}
                         onChange={() => toggleRow(rowData.id)}
                       />
