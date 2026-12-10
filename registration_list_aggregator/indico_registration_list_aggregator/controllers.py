@@ -53,7 +53,7 @@ def _get_category_events(category):
 
 def _can_reset(registration):
     if registration.state in (RegistrationState.rejected, RegistrationState.withdrawn):
-        return True
+        return not registration.has_conflict()
     return (
         registration.state in (RegistrationState.complete, RegistrationState.unpaid)
         and registration.registration_form.moderation_enabled

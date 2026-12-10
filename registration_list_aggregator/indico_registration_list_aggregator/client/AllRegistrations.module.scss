@@ -39,16 +39,6 @@
   text-align: center;
 }
 
-.table-wrapper {
-  transition: opacity 0.1s;
-
-  &.loading {
-    opacity: 0.5;
-    pointer-events: none;
-    transition: opacity 0.2s 0.2s;
-  }
-}
-
 .busy {
   opacity: 0.5;
   pointer-events: none;
@@ -62,51 +52,5 @@
 @keyframes delayed-appear {
   from {
     visibility: hidden;
-  }
-}
-
-.pagination {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  gap: 2em;
-  margin-top: 1em;
-}
-
-.table {
-  margin-top: 0.5em;
-
-  :global(.ReactVirtualized__Table__headerRow) {
-    background-color: $light-gray;
-    font-weight: bold;
-    text-transform: none;
-  }
-
-  :global(.ReactVirtualized__Table__row) {
-    border-top: 1px solid $pastel-gray;
-
-    &:hover {
-      background-color: $light-blue;
-      transition: background-color 0.2s;
-    }
-  }
-
-  :global(.ReactVirtualized__Table__Grid) {
-    border-bottom: 1px solid $pastel-gray;
-    outline: none;
-  }
-
-  :global(.ReactVirtualized__Table__headerColumn),
-  :global(.ReactVirtualized__Table__rowColumn) {
-    margin: 0;
-    padding: 5px 3px;
-
-    &:first-of-type {
-      margin-left: 0;
-    }
-  }
-
-  :global(.ReactVirtualized__Table__headerColumn) {
-    padding: 10px 5px;
   }
 }

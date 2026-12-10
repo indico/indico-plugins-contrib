@@ -290,17 +290,20 @@ def test_moderate_reset(dummy_category, create_event, create_regform, create_reg
         create_reg(moderated, 'Carol', checked_in=True),
         create_reg(moderated, 'Dave', state=RegistrationState.pending),
         create_reg(unmoderated, 'Eve'),
+        create_reg(moderated, 'Frank', state=RegistrationState.rejected),
     )
+    create_reg(moderated, 'Frank').email = registrations[5].email
     login(dummy_user)
     url = MODERATE_URLS['category'].format(id=dummy_category.id)
 
     resp = test_client.post(url, json={'registration_ids': [r.id for r in registrations], 'action': 'reset'})
-    assert resp.json == {'changed': 3, 'skipped': 2}
+    assert resp.json == {'changed': 3, 'skipped': 3}
     assert [r.state for r in registrations] == [
         RegistrationState.pending,
         RegistrationState.pending,
         RegistrationState.pending,
         RegistrationState.pending,
         RegistrationState.complete,
+        RegistrationState.rejected,
     ]
     assert not registrations[2].checked_in

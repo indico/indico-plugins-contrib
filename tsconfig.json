@@ -6,6 +6,7 @@
   "include": [
     "../../src/indico/web/client/js/types",
     "affiliation_extras/indico_affiliation_extras/client/**/*",
-    "regform_passcode/indico_regform_passcode/client/**/*"
+    "regform_passcode/indico_regform_passcode/client/**/*",
+    "registration_list_aggregator/indico_registration_list_aggregator/client/**/*"
   ]
 }
