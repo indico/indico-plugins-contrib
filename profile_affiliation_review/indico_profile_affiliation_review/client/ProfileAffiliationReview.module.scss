@@ -1,0 +1,152 @@
+// This file is part of the third-party Indico plugins.
+// Copyright (C) 2026 CERN
+//
+// The third-party Indico plugins are free software; you can
+// redistribute them and/or modify them under the terms of the;
+// MIT License see the LICENSE file for more details.
+
+@use 'base/palette' as *;
+
+:global(.ui.active.modal):has(> :global(.content) > form > .table) {
+  // Semantic UI's visible transition forces display: block.
+  display: flex !important;
+  flex-direction: column;
+  max-height: calc(100dvh - 64px);
+
+  > :global(.header),
+  > :global(.actions) {
+    flex-shrink: 0;
+  }
+
+  > :global(.content) {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    overflow: auto;
+
+    > form {
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+
+      > :not(.table) {
+        flex-shrink: 0;
+      }
+    }
+  }
+}
+
+.table {
+  :global(.ReactVirtualized__Table__headerRow),
+  :global(.ReactVirtualized__Table__row) {
+    display: flex;
+    align-items: center;
+    border-bottom: 1px solid $pastel-gray;
+  }
+
+  :global(.ReactVirtualized__Table__headerRow) {
+    font-weight: bold;
+  }
+
+  :global(.ReactVirtualized__Table__headerColumn),
+  :global(.ReactVirtualized__Table__rowColumn) {
+    min-width: 0;
+    margin-right: 1rem;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+}
+
+.email {
+  display: flex;
+  justify-content: flex-end;
+  white-space: nowrap;
+}
+
+.email-username {
+  min-width: 0;
+  overflow: hidden;
+  color: $dark-gray;
+  text-overflow: ellipsis;
+}
+
+.email-domain {
+  flex-shrink: 0;
+}
+
+.selector {
+  width: 100%;
+
+  // Anchor the menu to the viewport so the virtualized grid cannot clip it.
+  :global(.ui.selection.dropdown.active) {
+    transform: none;
+  }
+
+  :global(.ui.selection.dropdown > .text) {
+    display: block;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  :global(.ui.selection.dropdown > .menu) {
+    position: fixed;
+    top: var(--menu-top);
+    right: auto;
+    bottom: auto;
+    left: var(--menu-left);
+    width: var(--menu-width);
+    min-width: 0;
+    margin: 0;
+  }
+
+  :global(.ui.upward.selection.dropdown > .menu) {
+    top: auto;
+    bottom: var(--menu-bottom);
+    margin: 0;
+  }
+}
+
+.filter-toggle {
+  align-self: center;
+  margin-inline-end: auto;
+}
+
+.selection-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-top: 1rem;
+}
+
+.candidate-option {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.5em 0.75em;
+  white-space: normal;
+  overflow-wrap: anywhere;
+
+  :global(.ui.header) {
+    flex: 1 1 11em;
+    min-width: 0;
+    margin: 0;
+  }
+
+  :global(.sub.header) {
+    display: block;
+    margin-top: 0.25em;
+  }
+}
+
+.candidate-labels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25em;
+
+  :global(.ui.label) {
+    margin: 0;
+  }
+}
