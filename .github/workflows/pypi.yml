@@ -30,6 +30,7 @@ on:
           - affiliation_extras
           - regform_passcode
           - registration_list_aggregator
+          - profile_affiliation_review
 
 permissions:
   contents: read

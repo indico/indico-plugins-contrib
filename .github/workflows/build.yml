@@ -34,6 +34,7 @@ on:
           - regform_passcode
           - my_registrations
           - registration_list_aggregator
+          - profile_affiliation_review
 
 permissions:
   contents: read
