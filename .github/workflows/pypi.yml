@@ -29,6 +29,7 @@ on:
           - registration_prefill
           - affiliation_extras
           - regform_passcode
+          - profile_affiliation_review
 
 permissions:
   contents: read
