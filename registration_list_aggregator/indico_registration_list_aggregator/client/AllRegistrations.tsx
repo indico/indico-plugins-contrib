@@ -5,7 +5,7 @@
 // redistribute them and/or modify them under the terms of the;
 // MIT License see the LICENSE file for more details.
 
-import React, {useCallback, useEffect, useMemo, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import ReactDOM from 'react-dom';
 import {Button, Loader} from 'semantic-ui-react';
 
@@ -63,6 +63,8 @@ export default function AllRegistrations({
     page: 1,
     perPage: 50,
   });
+  const queryRef = useRef(query);
+  queryRef.current = query;
   const [searchText, setSearchText] = useState('');
   const [selection, setSelection] = useState(NO_SELECTION);
   const [selectingAll, setSelectingAll] = useState(false);
@@ -112,6 +114,7 @@ export default function AllRegistrations({
   );
 
   const selectAllMatching = async () => {
+    const requestedQuery = query;
     let response;
     setSelectingAll(true);
     try {
@@ -123,6 +126,9 @@ export default function AllRegistrations({
       return;
     } finally {
       setSelectingAll(false);
+    }
+    if (queryRef.current !== requestedQuery) {
+      return;
     }
     setSelection(
       response.data.length
