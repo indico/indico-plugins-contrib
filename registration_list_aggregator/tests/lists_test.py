@@ -74,8 +74,10 @@ def two_forms(dummy_event, create_regform, create_field, create_reg, create_tag)
     return ns
 
 
-def _rows(events, user, filters=None, search='', sort='friendly_id', descending=False, page=1, per_page=50):
-    return AllRegistrationsList(events, user).get_rows(filters or {}, search, sort, descending, page, per_page)
+def _rows(events, user, filters=None, search='', sort='friendly_id', descending=False, page=1, per_page=50, columns=()):
+    return AllRegistrationsList(events, user).get_rows(
+        filters or {}, search, sort, descending, page, per_page, columns
+    )
 
 
 def _names(data):
@@ -134,10 +136,11 @@ def test_filter_options(two_forms, dummy_event, dummy_user):
 
 
 def test_row_values(two_forms, dummy_event, dummy_user):
-    rows = {row['full_name']: row for row in _rows([dummy_event], dummy_user)['registrations']}
+    columns = ('field:diet', f'field-id:{two_forms.room_a.id}')
+    rows = {row['full_name']: row for row in _rows([dummy_event], dummy_user, columns=columns)['registrations']}
     alice = rows['Alice Test']
     assert alice['field:diet'] == 'Vegan'
-    assert alice['field:t-shirt'] == 'S'
+    assert 'field:t-shirt' not in alice
     assert alice[f'field-id:{two_forms.room_a.id}'] == 'Hotel'
     assert (alice['form_title'], alice['state_name'], alice['checked_in']) == ('Registration', 'complete', True)
     assert alice['tags'] == [{'title': 'VIP', 'color': 'red'}]
@@ -263,7 +266,7 @@ def test_plugin_columns(two_forms, dummy_event, dummy_user):
     with signals.event.registrant_list_items.connected_to(_items):
         registrations_list = AllRegistrationsList([dummy_event], dummy_user)
         columns = {column['key']: column for column in registrations_list.get_columns()['dynamic_columns']}
-        rows = registrations_list.get_rows({}, '', 'full_name', False, 1, 50)['registrations']
+        rows = registrations_list.get_rows({}, '', 'full_name', False, 1, 50, ['ext:test_col'])['registrations']
     assert (columns['ext:test_col']['label'], columns['ext:test_col']['group']) == ('Test Column', 'other')
     assert 'ext:test_filter' not in columns
     assert [row['ext:test_col'] for row in rows] == ['Alice', 'Bob', 'Carol', 'Dave']

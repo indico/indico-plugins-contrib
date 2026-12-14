@@ -96,6 +96,7 @@ export default function AllRegistrations({
       direction: query.sortDirection === 'DESC' ? 'desc' : 'asc',
       page: query.page,
       per_page: query.perPage,
+      column: visibleColumns,
     },
   });
 

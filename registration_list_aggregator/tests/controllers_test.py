@@ -10,6 +10,7 @@ from functools import partial
 import pytest
 
 from indico.modules.events.models.events import EventType
+from indico.modules.events.registration.models.items import PersonalDataType
 from indico.modules.events.registration.models.registrations import RegistrationState
 
 
@@ -128,8 +129,9 @@ def test_category_includes_subcategories(
 def test_data_args(dummy_event, create_regform, create_reg, dummy_user, login, test_client):
     dummy_event.update_principal(dummy_user, full_access=True)
     regform = create_regform(dummy_event)
+    first_name = regform.get_personal_data_field(PersonalDataType.first_name)
     for name in ('Alice', 'Bob', 'Carol'):
-        create_reg(regform, name)
+        create_reg(regform, name, answers={first_name: name})
     login(dummy_user)
     url = f'/event/{dummy_event.id}/manage/registration/api/all-registrations'
     resp = test_client.get(
@@ -140,9 +142,11 @@ def test_data_args(dummy_event, create_regform, create_reg, dummy_user, login, t
             ('sort', 'full_name'),
             ('direction', 'desc'),
             ('per_page', '25'),
+            ('column', 'field:first-name'),
         ],
     )
     assert [row['full_name'] for row in resp.json['registrations']] == ['Carol Test', 'Bob Test']
+    assert [row.get('field:first-name') for row in resp.json['registrations']] == ['Carol', 'Bob']
     assert resp.json['total'] == 2
     resp = test_client.get(url + '/selection', query_string={'q': 'Alice'})
     assert [row['id'] for row in resp.json] == [regform.registrations[0].id]

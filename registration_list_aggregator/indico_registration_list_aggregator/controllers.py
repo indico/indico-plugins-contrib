@@ -36,6 +36,7 @@ LIST_ARGS = FILTER_ARGS | {
     'direction': fields.Str(load_default='asc', validate=validate.OneOf(['asc', 'desc'])),
     'page': fields.Int(load_default=1, validate=validate.Range(min=1)),
     'per_page': fields.Int(load_default=50, validate=validate.OneOf(PAGE_SIZES)),
+    'columns': fields.List(fields.Str(), data_key='column', load_default=lambda: []),
 }
 MODERATION_ARGS = {
     'registration_ids': fields.List(fields.Int(), required=True),
@@ -80,13 +81,14 @@ def _moderate(events, registration_ids, action, rejection_reason, attach_rejecti
             notify_registration_state_update(
                 registration, attach_rejection_reason=attach_rejection_reason, from_management=True
             )
-            logger.info('Registration %s was %sd by %s', registration, action, session.user)
+            status = 'approved' if action == 'approve' else 'rejected'
+            logger.info('Registration %s was %s by %s', registration, status, session.user)
         changed += 1
     db.session.flush()
     return jsonify(changed=changed, skipped=skipped, locked=locked)
 
 
-def _rows(events, filters, search, sort, direction, page, per_page):
+def _rows(events, filters, search, sort, direction, page, per_page, columns):
     registrations_list = AllRegistrationsList(events, session.user)
     return jsonify(
         registrations_list.get_rows(
@@ -96,6 +98,7 @@ def _rows(events, filters, search, sort, direction, page, per_page):
             descending=(direction == 'desc'),
             page=page,
             per_page=per_page,
+            columns=columns,
         )
     )
 

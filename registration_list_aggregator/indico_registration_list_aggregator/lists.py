@@ -130,13 +130,14 @@ class AllRegistrationsList:
             'filter_options': self._get_filter_options(),
         }
 
-    def get_rows(self, filters, search, sort, descending, page, per_page):
+    def get_rows(self, filters, search, sort, descending, page, per_page, columns=()):
+        columns = set(columns)
         query = self._build_query().filter(*self._get_filter_criteria(filters, search))
         total = query.count()
-        registrations, plugin_values = self._load_registrations(query, sort, descending, page, per_page)
+        registrations, plugin_values = self._load_registrations(query, sort, descending, page, per_page, columns)
         rows = [
             {
-                **self._get_field_values(registration),
+                **self._get_field_values(registration, columns),
                 **plugin_values.get(registration.id, {}),
                 **self._serialize_registration(registration),
             }
@@ -260,7 +261,7 @@ class AllRegistrationsList:
             )
         return db.or_(*field_criteria) if field_criteria else db.false()
 
-    def _load_registrations(self, query, sort, descending, page, per_page):
+    def _load_registrations(self, query, sort, descending, page, per_page, columns):
         query = query.options(
             selectinload(Registration.tags),
             selectinload(Registration.data)
@@ -279,6 +280,8 @@ class AllRegistrationsList:
             if not (form_registrations := registrations_by_form.get(regform.id)):
                 continue
             for key, item in self._get_plugin_items(regform):
+                if key not in columns:
+                    continue
                 cells = item.load_data(form_registrations)
                 for registration, cell in cells.items():
                     if text := str(cell.text_value):
@@ -423,10 +426,10 @@ class AllRegistrationsList:
             impl = self._field_impls[field.id] = field.field_impl
         return impl
 
-    def _get_field_values(self, registration):
+    def _get_field_values(self, registration, columns):
         values = {}
         for data in registration.data:
-            if not (key := self._column_by_field_id.get(data.field_data.field_id)):
+            if (key := self._column_by_field_id.get(data.field_data.field_id)) not in columns:
                 continue
             value = self._get_field_impl(data.field_data.field).get_friendly_data(data, for_humans=True)
             if value is not None and (text := str(value)):
