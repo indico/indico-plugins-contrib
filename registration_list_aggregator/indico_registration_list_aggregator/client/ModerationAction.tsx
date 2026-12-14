@@ -170,7 +170,11 @@ export default function ModerationAction({
             label={Translate.string('Reason')}
             description={Translate.string('You can provide a reason for the rejection here.')}
           />
-          <FinalCheckbox name="attach_rejection_reason" label={Translate.string('Attach reason')} />
+          <FinalCheckbox
+            name="attach_rejection_reason"
+            label={Translate.string('Attach reason')}
+            value={undefined}
+          />
         </FinalModalForm>
       )}
 
