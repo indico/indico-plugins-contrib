@@ -13,6 +13,7 @@ from indico.core.db import db
 from indico.core.errors import IndicoError
 from indico.modules.categories.controllers.base import RHManageCategoryBase
 from indico.modules.events import Event
+from indico.modules.events.features import features_event_settings
 from indico.modules.events.features.util import is_feature_enabled
 from indico.modules.events.registration import logger
 from indico.modules.events.registration.controllers.management import RHManageRegFormsBase
@@ -55,6 +56,7 @@ def _get_category_events(category):
         .order_by(Event.start_dt.desc())
         .all()
     )
+    features_event_settings.preload_bulk({event.id for event in events})
     return [event for event in events if is_feature_enabled(event, 'registration')]
 
 
