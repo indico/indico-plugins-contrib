@@ -12,6 +12,7 @@ from indico.core import signals
 from indico.core.db import db
 from indico.modules.categories.controllers.base import RHManageCategoryBase
 from indico.modules.events import Event
+from indico.modules.events.features.util import is_feature_enabled
 from indico.modules.events.registration import logger
 from indico.modules.events.registration.controllers.management import RHManageRegFormsBase
 from indico.modules.events.registration.models.registrations import RegistrationState
@@ -22,6 +23,9 @@ from indico_registration_list_aggregator.lists import AllRegistrationsList, pars
 from indico_registration_list_aggregator.views import WPAllRegistrations, WPCategoryRegistrations
 
 
+LIST_PERMISSIONS = ('registration', 'registration_moderation', 'registration_checkin', 'registration_edit')
+CHECK_IN_PERMISSIONS = ('registration', 'registration_checkin')
+MODERATION_PERMISSIONS = ('registration', 'registration_moderation')
 PAGE_SIZES = (25, 50, 100, 200)
 FILTER_ARGS = {
     'filters': fields.List(fields.Str(), data_key='filter', load_default=lambda: []),
@@ -43,12 +47,13 @@ MODERATION_ARGS = {
 
 def _get_category_events(category):
     """Return the events of the category and its subcategories that have a registration form, the newest first."""
-    return (
+    events = (
         Event.query
         .filter(Event.category_chain_overlaps(category.id), ~Event.is_deleted, Event.registration_forms.any())
         .order_by(Event.start_dt.desc())
         .all()
     )
+    return [event for event in events if is_feature_enabled(event, 'registration')]
 
 
 def _moderate(events, registration_ids, action, rejection_reason, attach_rejection_reason):
@@ -58,7 +63,7 @@ def _moderate(events, registration_ids, action, rejection_reason, attach_rejecti
             locked += 1
             continue
         if action == 'reset':
-            if registration.has_conflict():
+            if not registration.registration_form.moderation_enabled or registration.has_conflict():
                 skipped += 1
                 continue
             registration.reset_state()
@@ -103,12 +108,16 @@ def _selection(events, filters, search):
 class RHAllRegistrations(RHManageRegFormsBase):
     """Display the list of all the registrations of the event."""
 
+    PERMISSION = LIST_PERMISSIONS
+
     def _process(self):
         return WPAllRegistrations.render_template('all_registrations.html', self.event)
 
 
 class RHAllRegistrationsData(RHManageRegFormsBase):
     """Return one page of the event's registrations matching the filters, as JSON."""
+
+    PERMISSION = LIST_PERMISSIONS
 
     @use_kwargs(LIST_ARGS, location='query')
     def _process(self, **kwargs):
@@ -118,12 +127,16 @@ class RHAllRegistrationsData(RHManageRegFormsBase):
 class RHAllRegistrationsColumns(RHManageRegFormsBase):
     """Return the columns and the filter options of the event's list, as JSON."""
 
+    PERMISSION = LIST_PERMISSIONS
+
     def _process(self):
         return jsonify(AllRegistrationsList([self.event], session.user).get_columns())
 
 
 class RHAllRegistrationsSelection(RHManageRegFormsBase):
     """Return every registration of the event matching the filters, for "select all"."""
+
+    PERMISSION = LIST_PERMISSIONS
 
     @use_kwargs(FILTER_ARGS, location='query')
     def _process(self, **kwargs):
@@ -132,6 +145,8 @@ class RHAllRegistrationsSelection(RHManageRegFormsBase):
 
 class RHAllRegistrationsCheckIn(RHManageRegFormsBase):
     """Set or reset the check-in of the selected registrations of the event."""
+
+    PERMISSION = CHECK_IN_PERMISSIONS
 
     @use_kwargs({
         'registration_ids': fields.List(fields.Int(), required=True),
@@ -152,6 +167,8 @@ class RHAllRegistrationsCheckIn(RHManageRegFormsBase):
 
 class RHAllRegistrationsModerate(RHManageRegFormsBase):
     """Approve, reject or reset the selected registrations of the event."""
+
+    PERMISSION = MODERATION_PERMISSIONS
 
     @use_kwargs(MODERATION_ARGS)
     def _process(self, **kwargs):

@@ -80,6 +80,7 @@ export default function ModerationAction({
   const [running, setRunning] = useState(false);
   const [dialog, setDialog] = useState<Action | null>(null);
   const pending = selectedRegistrations.filter(r => r.state_name === 'pending');
+  const moderated = selectedRegistrations.filter(r => r.moderation_enabled);
 
   const run = async (
     action: Action,
@@ -124,6 +125,7 @@ export default function ModerationAction({
           <Dropdown.Item
             icon="redo"
             text={Translate.string('Reset registrations')}
+            disabled={moderated.length === 0}
             onClick={() => setDialog('reset')}
           />
         </Dropdown.Menu>

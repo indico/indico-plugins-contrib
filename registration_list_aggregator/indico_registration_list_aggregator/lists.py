@@ -148,12 +148,14 @@ class AllRegistrationsList:
         registrations = (
             self._build_query().filter(*self._get_filter_criteria(filters, search)).order_by(Registration.id).all()
         )
+        moderated_form_ids = {regform.id for regform in self.regforms if regform.moderation_enabled}
         return [
             {
                 'id': registration.id,
                 'event_id': registration.event_id,
                 'state_name': registration.state.name,
                 'checked_in': registration.checked_in,
+                'moderation_enabled': registration.registration_form_id in moderated_form_ids,
             }
             for registration in registrations
         ]
@@ -330,6 +332,7 @@ class AllRegistrationsList:
             'form_url': url_for('event_registration.manage_reglist', regform),
             'state': registration.state.title,
             'state_name': registration.state.name,
+            'moderation_enabled': regform.moderation_enabled,
             'timezone': regform.event.timezone,
             'registration_date': _iso(registration.submitted_dt),
             'modification_date': _iso(registration.modified_dt),

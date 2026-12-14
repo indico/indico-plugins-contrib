@@ -22,7 +22,7 @@ from indico_registration_list_aggregator.controllers import (
 )
 
 
-blueprint = IndicoPluginBlueprint('registration_list_aggregator', __name__)
+blueprint = IndicoPluginBlueprint('registration_list_aggregator', __name__, event_feature='registration')
 
 blueprint.add_url_rule(
     '/event/<int:event_id>/manage/registration/all-registrations/', 'all_registrations', RHAllRegistrations

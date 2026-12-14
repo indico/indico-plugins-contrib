@@ -41,6 +41,8 @@ interface AllRegistrationsProps {
   moderateUrl: string;
   multiEvent?: boolean;
   locked?: boolean;
+  canCheckIn?: boolean;
+  canModerate?: boolean;
 }
 
 export default function AllRegistrations({
@@ -50,6 +52,8 @@ export default function AllRegistrations({
   moderateUrl,
   multiEvent = false,
   locked = false,
+  canCheckIn = true,
+  canModerate = true,
 }: AllRegistrationsProps) {
   const [query, setQuery] = useState<Query>({
     filters: {},
@@ -174,10 +178,11 @@ export default function AllRegistrations({
   const pageSelected =
     registrations.length > 0 && registrations.every(r => selection.ids.has(r.id));
   const showModeration =
+    canModerate &&
     !locked &&
     (filterOptions.forms.some(form => form.moderation_enabled) ||
       filterOptions.states.some(state => state.value === 'pending'));
-  const showCheckIn = !multiEvent && !locked;
+  const showCheckIn = canCheckIn && !multiEvent && !locked;
   const busy = selectingAll || actionRunning;
 
   return (

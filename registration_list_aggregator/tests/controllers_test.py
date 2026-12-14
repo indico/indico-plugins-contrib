@@ -5,8 +5,11 @@
 # redistribute them and/or modify them under the terms of the;
 # MIT License see the LICENSE file for more details.
 
+from functools import partial
+
 import pytest
 
+from indico.modules.events.models.events import EventType
 from indico.modules.events.registration.models.registrations import RegistrationState
 
 
@@ -30,6 +33,12 @@ MODERATE_URLS = {
 
 
 @pytest.fixture
+def create_event(create_event):
+    """Create conferences, which have the registration feature enabled by default."""
+    return partial(create_event, type_=EventType.conference)
+
+
+@pytest.fixture
 def login(test_client):
     """Return a callable that logs a user in for the next requests."""
 
@@ -46,7 +55,9 @@ def login(test_client):
         (None, 403),
         ('registration', 200),
         ('full', 200),
-        ('registration_moderation', 403),
+        ('registration_moderation', 200),
+        ('registration_checkin', 200),
+        ('registration_edit', 200),
     ),
 )
 @pytest.mark.parametrize('url', EVENT_URLS)
@@ -58,6 +69,14 @@ def test_event_access(dummy_event, create_user, login, test_client, permission, 
         dummy_event.update_principal(user, permissions={permission})
     login(user)
     assert test_client.get(url.format(id=dummy_event.id)).status_code == status
+
+
+@pytest.mark.parametrize('url', EVENT_URLS)
+def test_event_feature_disabled(create_event, dummy_user, login, test_client, url):
+    event = create_event(type_=EventType.meeting)
+    event.update_principal(dummy_user, full_access=True)
+    login(dummy_user)
+    assert test_client.get(url.format(id=event.id)).status_code == 404
 
 
 @pytest.mark.parametrize(
@@ -92,6 +111,8 @@ def test_category_includes_subcategories(
     deleted_event = create_event(title='Deleted', category=dummy_category)
     create_reg(create_regform(deleted_event), 'Dave')
     deleted_event.is_deleted = True
+    meeting = create_event(title='No feature', category=dummy_category, type_=EventType.meeting)
+    create_reg(create_regform(meeting), 'Eve')
     db.session.flush()
     login(manager)
     url = f'/category/{dummy_category.id}/manage/api/registrations'
@@ -165,7 +186,8 @@ def test_category_breadcrumbs(dummy_category, create_category, dummy_user, login
     (
         (None, 403),
         ('registration', 200),
-        ('registration_checkin', 403),
+        ('registration_checkin', 200),
+        ('registration_moderation', 403),
     ),
 )
 def test_check_in_access(dummy_event, create_user, login, test_client, permission, status):
@@ -218,7 +240,8 @@ def test_check_in(dummy_event, create_event, create_regform, create_reg, dummy_u
     (
         (None, 403),
         ('registration', 200),
-        ('registration_moderation', 403),
+        ('registration_moderation', 200),
+        ('registration_checkin', 403),
     ),
 )
 def test_moderate_event_access(dummy_event, create_user, login, test_client, permission, status):
@@ -307,7 +330,7 @@ def test_moderate_reset(dummy_category, create_event, create_regform, create_reg
 
     ids = [r.id for r in (*registrations, locked)]
     resp = test_client.post(url, json={'registration_ids': ids, 'action': 'reset'})
-    assert resp.json == {'changed': 6, 'skipped': 1, 'locked': 1}
+    assert resp.json == {'changed': 4, 'skipped': 3, 'locked': 1}
     assert locked.state == RegistrationState.rejected
     assert [r.state for r in registrations] == [
         RegistrationState.pending,
@@ -315,8 +338,8 @@ def test_moderate_reset(dummy_category, create_event, create_regform, create_reg
         RegistrationState.pending,
         RegistrationState.pending,
         RegistrationState.complete,
-        RegistrationState.pending,
+        RegistrationState.unpaid,
         RegistrationState.rejected,
     ]
     assert not registrations[2].checked_in
-    assert not registrations[4].checked_in
+    assert registrations[4].checked_in

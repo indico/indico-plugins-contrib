@@ -13,6 +13,7 @@ export interface SelectedRegistration {
   event_id: number;
   state_name: string;
   checked_in: boolean;
+  moderation_enabled: boolean;
 }
 
 export interface Registration extends SelectedRegistration {
