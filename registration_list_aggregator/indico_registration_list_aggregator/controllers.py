@@ -10,6 +10,7 @@ from webargs import fields, validate
 
 from indico.core import signals
 from indico.core.db import db
+from indico.core.errors import IndicoError
 from indico.modules.categories.controllers.base import RHManageCategoryBase
 from indico.modules.events import Event
 from indico.modules.events.features.util import is_feature_enabled
@@ -64,10 +65,18 @@ def _moderate(events, registration_ids, action, rejection_reason, attach_rejecti
             locked += 1
             continue
         if action == 'reset':
-            if not registration.registration_form.moderation_enabled or registration.has_conflict():
+            if not registration.registration_form.moderation_enabled:
                 skipped += 1
                 continue
-            registration.reset_state()
+            before = (registration.state, registration.checked_in)
+            try:
+                registration.reset_state()
+            except IndicoError:
+                skipped += 1
+                continue
+            if (registration.state, registration.checked_in) == before:
+                skipped += 1
+                continue
         else:
             if registration.state != RegistrationState.pending:
                 skipped += 1

@@ -334,7 +334,7 @@ def test_moderate_reset(dummy_category, create_event, create_regform, create_reg
 
     ids = [r.id for r in (*registrations, locked)]
     resp = test_client.post(url, json={'registration_ids': ids, 'action': 'reset'})
-    assert resp.json == {'changed': 4, 'skipped': 3, 'locked': 1}
+    assert resp.json == {'changed': 3, 'skipped': 4, 'locked': 1}
     assert locked.state == RegistrationState.rejected
     assert [r.state for r in registrations] == [
         RegistrationState.pending,
