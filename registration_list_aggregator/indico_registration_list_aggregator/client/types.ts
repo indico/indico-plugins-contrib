@@ -19,6 +19,7 @@ export interface SelectedRegistration {
 export interface Registration extends SelectedRegistration {
   friendly_id: number;
   full_name: string;
+  details_url: string;
   email: string;
   event_title: string;
   event_url: string;

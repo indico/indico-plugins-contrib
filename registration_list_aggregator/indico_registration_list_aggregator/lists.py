@@ -327,6 +327,7 @@ class AllRegistrationsList:
             'id': registration.id,
             'friendly_id': registration.friendly_id,
             'full_name': registration.full_name,
+            'details_url': url_for('event_registration.registration_details', registration),
             'email': registration.email,
             'event_id': regform.event.id,
             'event_title': regform.event.title,

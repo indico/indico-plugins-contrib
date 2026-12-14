@@ -71,7 +71,17 @@ const COLUMNS: TableColumn[] = [
     width: 60,
     cellRenderer: ({cellData}) => `#${cellData}`,
   },
-  {key: 'full_name', label: Translate.string('Name'), width: 200, flexGrow: 1},
+  {
+    key: 'full_name',
+    label: Translate.string('Name'),
+    width: 200,
+    flexGrow: 1,
+    cellRenderer: ({cellData, rowData}) => (
+      <a href={rowData.details_url} target="_blank" rel="noopener noreferrer">
+        {cellData}
+      </a>
+    ),
+  },
   {key: 'email', label: Translate.string('Email'), width: 200, flexGrow: 1},
   {
     key: 'event_title',
