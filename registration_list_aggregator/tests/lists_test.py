@@ -75,9 +75,7 @@ def two_forms(dummy_event, create_regform, create_field, create_reg, create_tag)
 
 
 def _rows(events, user, filters=None, search='', sort='friendly_id', descending=False, page=1, per_page=50, columns=()):
-    return AllRegistrationsList(events, user).get_rows(
-        filters or {}, search, sort, descending, page, per_page, columns
-    )
+    return AllRegistrationsList(events, user).get_rows(filters or {}, search, sort, descending, page, per_page, columns)
 
 
 def _names(data):
