@@ -4,7 +4,7 @@ description = 'Aggregated registration list dashboards'
 readme = 'README.md'
 version = '3.3-dev'
 license = 'MIT'
-authors = [{ name = 'Gabriel Pires' }]
+authors = [{ name = 'Gabriel Pires', email = 'gabriel.pires@unconventional.dev' }]
 classifiers = [
     'Environment :: Plugins',
     'Environment :: Web Environment',
