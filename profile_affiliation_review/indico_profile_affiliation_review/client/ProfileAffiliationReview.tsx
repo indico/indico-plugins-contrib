@@ -233,7 +233,7 @@ function ReviewFields({
   return (
     <>
       {result && (
-        <Message positive={!result.skipped} warning={!!result.skipped} role="status">
+        <Message positive={!result.skipped} warning={!!result.skipped} visible role="status">
           <PluralTranslate count={result.updated}>
             <Singular>
               <Param name="count" value={result.updated} /> profile updated.
