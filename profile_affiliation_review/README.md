@@ -17,6 +17,8 @@ Options show the organization's country, short name, and aliases when available.
 
 Review the suggestions, clear or change individual selections as needed, and
 select **Apply selected affiliations** to approve up to 250 changes at a time.
+If more exact matches are available, the next batch is preselected from the
+same scan for you to review.
 
 The plugin skips profiles whose affiliation text has changed or that are no
 longer eligible, and skips affiliations that are no longer active. Applied

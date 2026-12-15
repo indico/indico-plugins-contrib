@@ -47,6 +47,10 @@ interface ReviewScan {
   selection_limit: number;
 }
 
+interface ReviewScanData extends ReviewScan {
+  pendingPreselections: [string, number][];
+}
+
 interface ReviewResult {
   updated: number;
   skipped: number;
@@ -76,24 +80,31 @@ const ROW_HEIGHT = 48;
 const HEADER_HEIGHT = 40;
 
 function ReviewModal({onClose}: {onClose: () => void}) {
-  const [scanData, setScanData] = useState<ReviewScan | null>(null);
+  const [scanData, setScanData] = useState<ReviewScanData | null>(null);
   const [result, setResult] = useState<ReviewResult | null>(null);
   const [scanning, setScanning] = useState(false);
   const [hideUnmatched, setHideUnmatched] = useState(true);
+
+  function preselectBatch(form: FormApi<ReviewValues>, scan: ReviewScanData) {
+    const {pendingPreselections, selection_limit: limit} = scan;
+    const batch = pendingPreselections.slice(0, limit);
+    if (batch.length) {
+      form.change('selections', Object.fromEntries(batch));
+    }
+    setScanData({...scan, pendingPreselections: pendingPreselections.slice(limit)});
+  }
 
   async function scan(form: FormApi<ReviewValues>) {
     setScanning(true);
     try {
       const {data} = await indicoAxios.get<ReviewScan>(reviewURL({}));
-      const suggestedSelections = data.rows
-        .flatMap(({user: {id}, preselected_affiliation_id: affiliationId}) =>
-          affiliationId === null ? [] : [[`target_${id}`, affiliationId]]
-        )
-        .slice(0, data.selection_limit);
-      if (suggestedSelections.length) {
-        form.change('selections', Object.fromEntries(suggestedSelections));
-      }
-      setScanData(data);
+      preselectBatch(form, {
+        ...data,
+        pendingPreselections: data.rows.flatMap(
+          ({user: {id}, preselected_affiliation_id: affiliationId}) =>
+            affiliationId === null ? [] : [[`target_${id}`, affiliationId]]
+        ),
+      });
       setResult(null);
     } catch (error) {
       handleAxiosError(error);
@@ -116,11 +127,14 @@ function ReviewModal({onClose}: {onClose: () => void}) {
       const {data} = await indicoAxios.post<ReviewResult>(reviewURL({}), {
         selections: Object.fromEntries(changes),
       });
-      setScanData({
-        ...scanData,
-        rows: scanData.rows.filter(row => !selections[`target_${row.user.id}`]),
+      form.batch(() => {
+        form.restart();
+        preselectBatch(form, {
+          ...scanData,
+          rows: scanData.rows.filter(row => !selections[`target_${row.user.id}`]),
+          pendingPreselections: scanData.pendingPreselections.filter(([key]) => !selections[key]),
+        });
       });
-      form.restart();
       setResult(data);
     } catch (error) {
       return {[FORM_ERROR]: handleAxiosError(error)};
