@@ -293,10 +293,10 @@ function ReviewFields({
           <span role="status">
             <PluralTranslate count={selectedCount}>
               <Singular>
-                <Param name="count" value={selectedCount} /> profile selected
+                <Param name="count" value={selectedCount} /> profile selected.
               </Singular>
               <Plural>
-                <Param name="count" value={selectedCount} /> profiles selected
+                <Param name="count" value={selectedCount} /> profiles selected.
               </Plural>
             </PluralTranslate>
             {atSelectionLimit && (
