@@ -47,6 +47,7 @@ from indico_affiliation_extras.models.catalogs import AffiliationCatalog
 from indico_affiliation_extras.permissions import (
     FOCAL_POINT_PERMISSIONS,
     focal_point_management_enabled,
+    has_genuine_management,
     is_scoped_focal_point,
     regform_has_representation_field,
     set_focal_point_management_enabled,
@@ -278,11 +279,12 @@ class AffiliationExtrasPlugin(IndicoPlugin):
             return True
 
     def _filter_user_search_results(self, sender, user, results, **kwargs):
-        # Pointless under public search, where it would only hinder a focal point who also manages events.
+        # Pointless under public search. Skipped for event or registration managers and category event creators: the
+        # token does not record the event or category it was issued for, so filtering would hide users they need.
         if config.ALLOW_PUBLIC_USER_SEARCH or user.is_admin:
             return
         focal_ids = get_focal_affiliation_ids(user)
-        if not focal_ids:
+        if not focal_ids or has_genuine_management(user):
             return
         results[:] = [entry for entry in results if entry.get('affiliation_id') in focal_ids]
 
