@@ -1,0 +1,56 @@
+// This file is part of the third-party Indico plugins.
+// Copyright (C) 2026 CERN
+//
+// The third-party Indico plugins are free software; you can
+// redistribute them and/or modify them under the terms of the;
+// MIT License see the LICENSE file for more details.
+
+@use 'base/palette' as *;
+
+.toolbar {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5em;
+  margin-top: 1.6em;
+
+  .toolbar-left {
+    display: flex;
+    align-items: center;
+    gap: 1em;
+
+    :global(.ui.buttons) > :global(.button) + :global(.button) {
+      border-left: 1px solid $gray;
+    }
+  }
+
+  :global(.menu) :global(.checkbox) {
+    pointer-events: none;
+  }
+
+  :global(.scrolling.dropdown) :global(.menu) {
+    max-height: 50vh !important;
+  }
+}
+
+.selection-message {
+  margin-top: 0.5em;
+  padding: 0.5em;
+  background-color: $light-gray;
+  text-align: center;
+}
+
+.busy {
+  opacity: 0.5;
+  pointer-events: none;
+  transition: opacity 0.2s 0.2s;
+}
+
+.delayed-loader {
+  animation: delayed-appear 0s 0.5s both;
+}
+
+@keyframes delayed-appear {
+  from {
+    visibility: hidden;
+  }
+}
