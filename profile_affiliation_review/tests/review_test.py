@@ -82,15 +82,22 @@ def test_scan_preselects_exact_matches(test_client, db, create_user, dummy_user,
     assert dummy_user.affiliation_id is None
 
 
+@pytest.mark.parametrize(
+    ('before', 'text_change'),
+    (
+        ('ERC', ['ERC', 'European Research Centre', 'string']),
+        ('European Research Centre', None),
+    ),
+)
 def test_apply_updates_only_selected_profile_and_records_audit(
-    test_client, db, create_user, dummy_user, login, create_affiliation
+    test_client, db, create_user, dummy_user, login, create_affiliation, before, text_change
 ):
     admin = create_user(1, admin=True)
     csrf = login(admin)
     other = create_user(2)
     stale = create_user(3)
     target = create_affiliation('European Research Centre', alt_names=['ERC'])
-    dummy_user.affiliation = 'ERC'
+    dummy_user.affiliation = before
     other.affiliation = 'ERC'
     stale.affiliation = 'ERC'
     db.session.flush()
@@ -101,7 +108,7 @@ def test_apply_updates_only_selected_profile_and_records_audit(
         test_client,
         csrf,
         {
-            dummy_user.id: {'before': 'ERC', 'affiliation_id': target.id},
+            dummy_user.id: {'before': before, 'affiliation_id': target.id},
             stale.id: {'before': 'ERC', 'affiliation_id': target.id},
         },
     )
@@ -113,7 +120,7 @@ def test_apply_updates_only_selected_profile_and_records_audit(
     assert stale.affiliation_link is None
     entry = dummy_user.log_entries.one()
     assert entry.user == admin
-    assert entry.data['Changes']['Affiliation'][0] == 'ERC'
+    assert entry.data['Changes'].get('Affiliation') == text_change
     assert entry.data['Changes']['Affiliation link'][1] == target.id
 
 

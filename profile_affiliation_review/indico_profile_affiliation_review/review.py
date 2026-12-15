@@ -100,7 +100,9 @@ def apply_selections(selections):
         target = targets.get(selection['affiliation_id'])
         if not user or not target or user.affiliation != selection['before'] or not _is_locally_managed(user):
             continue
-        changes = {'affiliation': (user.affiliation, target.name), 'affiliation_link': (None, target)}
+        changes = {'affiliation_link': (None, target)}
+        if user.affiliation != target.name:
+            changes['affiliation'] = (user.affiliation, target.name)
         user.affiliation_link = target
         user.affiliation = target.name
         log_user_update(user, changes)

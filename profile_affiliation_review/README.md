@@ -23,7 +23,8 @@ same scan for you to review.
 The plugin skips profiles whose affiliation text has changed or that are no
 longer eligible, and skips affiliations that are no longer active. Applied
 changes appear in the affected user's Indico profile log, including the
-administrator, previous text, canonical name, and affiliation link.
+administrator and the affiliation link. If the affiliation text changes, the
+log also shows the previous text and the canonical name.
 Users can still enter affiliations as free text.
 
 ## Changelog
