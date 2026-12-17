@@ -31,7 +31,9 @@
         </div>
         <div class="form-field">
             {{ switch(id='focal-point-editing', name='focal_point_editing', checked=editing_enabled, disabled=disabled) }}
-            <input type="hidden" name="focal_point_editing_initial" value="{{ '1' if editing_enabled else '0' }}">
+            {% if not disabled %}
+                <input type="hidden" name="focal_point_editing_initial" value="{{ '1' if editing_enabled else '0' }}">
+            {% endif %}
             <div class="form-field-description">
                 {% trans %}
                     Focal points can register people for their own affiliations and modify or delete these
@@ -46,7 +48,9 @@
         </div>
         <div class="form-field">
             {{ switch(id='focal-point-moderation', name='focal_point_moderation', checked=moderation_enabled, disabled=disabled) }}
-            <input type="hidden" name="focal_point_moderation_initial" value="{{ '1' if moderation_enabled else '0' }}">
+            {% if not disabled %}
+                <input type="hidden" name="focal_point_moderation_initial" value="{{ '1' if moderation_enabled else '0' }}">
+            {% endif %}
             <div class="form-field-description">
                 {% trans %}
                     Focal points can approve, reject, reset and withdraw the registrations of their own

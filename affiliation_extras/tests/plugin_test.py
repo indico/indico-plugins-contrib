@@ -598,10 +598,31 @@ class TestRegistrationFormSettings:
     def test_settings_save_keeps_event_wide_switches_without_representation_field(self, dummy_regform, app):
         from indico_affiliation_extras.plugin import AffiliationExtrasPlugin
 
-        # The switches are disabled without a representation field, so only the hidden initial values are sent.
+        # A page rendered while the form still had a representation field sends the initial values.
         data = {'focal_point_editing_initial': '1', 'focal_point_moderation_initial': '1'}
         with app.test_request_context(method='POST', data=data):
             AffiliationExtrasPlugin.instance._persist_focal_point_setting(dummy_regform)
+
+        assert get_focal_point_permissions(dummy_regform.event) == {'registration_edit', 'registration_moderation'}
+
+    def test_settings_save_keeps_event_wide_switches_after_adding_representation_field(
+        self, dummy_regform, app, create_representation_field
+    ):
+        from indico_affiliation_extras.plugin import AffiliationExtrasPlugin
+
+        plugin = AffiliationExtrasPlugin.instance
+        with app.test_request_context(), plugin.plugin_context():
+            html = plugin._render_regform_focal_point_setting(regform=dummy_regform)
+        # Browsers submit neither disabled nor unchecked checkboxes.
+        data = {
+            re.search(r'name="(\w+)"', tag).group(1): re.search(r'value="(\w*)"', tag).group(1)
+            for tag in re.findall(r'<input [^>]*>', html)
+            if ' disabled' not in tag and ('type="checkbox"' not in tag or ' checked' in tag)
+        }
+        create_representation_field(dummy_regform)
+
+        with app.test_request_context(method='POST', data=data):
+            plugin._persist_focal_point_setting(dummy_regform)
 
         assert get_focal_point_permissions(dummy_regform.event) == {'registration_edit', 'registration_moderation'}
 
