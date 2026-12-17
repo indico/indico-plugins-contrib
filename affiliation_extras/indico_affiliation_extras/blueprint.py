@@ -39,6 +39,7 @@ from indico_affiliation_extras.controllers.regform import (
     RHAffiliationCatalogInviteRecipientCount,
     RHAffiliationUserCount,
     RHAffiliationUserCountByIds,
+    RHFocalPointPermissions,
     RHInviteAffiliationCatalog,
     RHInviteByAffiliation,
     RHManageSearchRepresentationAffiliation,
@@ -174,6 +175,12 @@ blueprint.add_url_rule(
     'api_invite_affiliation_catalog',
     RHInviteAffiliationCatalog,
     methods=('POST',),
+)
+blueprint.add_url_rule(
+    '/event/<int:event_id>/manage/affiliation-extras/focal-point-permissions',
+    'focal_point_permissions',
+    RHFocalPointPermissions,
+    methods=('GET', 'POST'),
 )
 blueprint.add_url_rule(
     '/event/<int:event_id>/affiliation-extras/registration/<int:reg_form_id>/affiliations/'

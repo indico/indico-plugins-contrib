@@ -49,7 +49,6 @@ from indico_affiliation_extras.permissions import (
     is_scoped_focal_point,
     regform_has_representation_field,
     set_focal_point_management_enabled,
-    set_focal_point_permissions,
 )
 from indico_affiliation_extras.schemas import AffiliationExtraAttrsArgs, AffiliationExtraAttrsSchema
 from indico_affiliation_extras.util import (
@@ -66,11 +65,6 @@ AFFILIATION_EXTRA_FIELDS = {
     'contact_lists': {'title': 'Contact lists', 'type': 'list'},
     'groups': {'title': 'Groups', 'type': 'list'},
     'tags': {'title': 'Tags', 'type': 'list'},
-}
-
-FOCAL_POINT_SWITCHES = {
-    'editing': {'permission': 'registration_edit', 'title': 'Focal points can manage registrations'},
-    'moderation': {'permission': 'registration_moderation', 'title': 'Focal points can moderate registrations'},
 }
 
 
@@ -119,6 +113,7 @@ class AffiliationExtrasPlugin(IndicoPlugin):
             sender='affiliation-representation-email',
         )
         self.template_hook('extra-regform-edit-settings', self._render_regform_focal_point_setting)
+        self.template_hook('extra-registration-settings', self._render_focal_point_permissions)
 
     def get_blueprints(self):
         return blueprint
@@ -186,42 +181,24 @@ class AffiliationExtrasPlugin(IndicoPlugin):
     def _render_regform_focal_point_setting(self, regform=None, **kwargs):
         if regform is None or regform.is_deleted:
             return ''
-        permissions = get_focal_point_permissions(regform.event)
         return render_plugin_template(
             'regform_focal_point_setting.html',
             enabled=focal_point_management_enabled(regform),
-            editing_enabled='registration_edit' in permissions,
-            moderation_enabled='registration_moderation' in permissions,
+            has_permissions=bool(get_focal_point_permissions(regform.event)),
             disabled=not regform_has_representation_field(regform),
         )
 
-    def _persist_focal_point_setting(self, regform, **kwargs):
-        if not regform_has_representation_field(regform):
-            return
-        set_focal_point_management_enabled(regform, 'focal_point_management' in request.form)
-        # The switches are event-wide but saved with each form: only write the ones changed on this page, so
-        # saving a form opened earlier does not revert a change made since then from another form.
-        event = regform.event
-        current = get_focal_point_permissions(event)
-        updates = {}
-        for name, switch in FOCAL_POINT_SWITCHES.items():
-            enabled = f'focal_point_{name}' in request.form
-            initial = request.form.get(f'focal_point_{name}_initial') == '1'
-            if enabled != initial and enabled != (switch['permission'] in current):
-                updates[name] = enabled
-        if not updates:
-            return
-        set_focal_point_permissions(event, **updates)
-        changes = {name: (not enabled, enabled) for name, enabled in updates.items()}
-        titles = {name: switch['title'] for name, switch in FOCAL_POINT_SWITCHES.items()}
-        event.log(
-            EventLogRealm.management,
-            LogKind.change,
-            'Registration',
-            'Focal point permissions changed',
-            session.user,
-            data={'Changes': make_diff_log(changes, titles)},
+    def _render_focal_point_permissions(self, event, **kwargs):
+        regforms = (regform for regform in event.registration_forms if not regform.is_deleted)
+        return render_plugin_template(
+            'focal_point_permissions.html',
+            event=event,
+            disabled=not any(regform_has_representation_field(regform) for regform in regforms),
         )
+
+    def _persist_focal_point_setting(self, regform, **kwargs):
+        if regform_has_representation_field(regform):
+            set_focal_point_management_enabled(regform, 'focal_point_management' in request.form)
 
     def _log_representation_catalog_change(self, field, **kwargs):
         if field.input_type != RepresentationField.name:

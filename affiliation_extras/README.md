@@ -100,8 +100,9 @@ form and enable **Focal point management** in the form's settings. The focal poi
 affiliation must belong to an enabled list in the matching Representation field's catalog.
 
 On enabled forms, focal points work on the registrations whose Representation field identifies
-one of their affiliations. Two more switches in the same section choose what they can do, for all
-forms of the event, and both are on by default:
+one of their affiliations. Two switches under **Focal point permissions**, on the event's
+registration management page, choose what they can do on all forms of the event, and both are
+on by default:
 
 - **Manage registrations**: register people for their affiliations, and modify or delete
   their registrations

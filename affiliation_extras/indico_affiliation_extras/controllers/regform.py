@@ -20,17 +20,21 @@ from indico.modules.events import EventLogRealm
 from indico.modules.events.registration.controllers.display import RHRegistrationFormFieldActionBase
 from indico.modules.events.registration.controllers.management import (
     RHManageRegFormBase,
+    RHManageRegFormsBase,
     RHManageRegistrationFieldActionBase,
 )
 from indico.modules.events.registration.models.invitations import InvitationState, RegistrationInvitation
 from indico.modules.events.registration.schemas import RegistrationInvitationSchema
 from indico.modules.events.registration.util import create_invitation
 from indico.modules.logs import LogKind
+from indico.modules.logs.util import make_diff_log
 from indico.modules.users.models.affiliations import Affiliation
 from indico.modules.users.models.users import User
 from indico.modules.users.util import SearchAffiliationsMixin
 from indico.util.marshmallow import LowercaseString, ModelField, no_relative_urls, not_empty
 from indico.web.args import use_kwargs
+from indico.web.forms.base import FormDefaults
+from indico.web.util import jsonify_data, jsonify_form
 
 from indico_affiliation_extras.controllers.base import (
     AffiliationGroupsWithUsersMixin,
@@ -38,6 +42,7 @@ from indico_affiliation_extras.controllers.base import (
     SearchAffiliationsExtendedMixin,
 )
 from indico_affiliation_extras.focal_points import get_event_catalog_affiliation_ids, get_event_catalog_focal_points
+from indico_affiliation_extras.forms import FocalPointPermissionsForm
 from indico_affiliation_extras.invitations import (
     AffiliationCatalogRecipientSource,
     filter_invitation_recipients,
@@ -47,7 +52,12 @@ from indico_affiliation_extras.models.contacts import AffiliationContactList
 from indico_affiliation_extras.models.groups import AffiliationGroup
 from indico_affiliation_extras.models.lists import AffiliationList
 from indico_affiliation_extras.models.tags import AffiliationTag
-from indico_affiliation_extras.permissions import focal_point_management_enabled, is_scoped_focal_point
+from indico_affiliation_extras.permissions import (
+    focal_point_management_enabled,
+    get_focal_point_permissions,
+    is_scoped_focal_point,
+    set_focal_point_permissions,
+)
 from indico_affiliation_extras.schemas import (
     AffiliationCatalogOptionSchema,
     AffiliationWithUsersSchema,
@@ -108,6 +118,37 @@ class RHManageSearchRepresentationAffiliation(
         RHManageRegistrationFieldActionBase._check_access(self)
         if not focal_point_management_enabled(self.regform) and is_scoped_focal_point(self.event, session.user):
             raise Forbidden
+
+
+FOCAL_POINT_PERMISSIONS = {
+    'editing': ('registration_edit', 'Focal points can manage registrations'),
+    'moderation': ('registration_moderation', 'Focal points can moderate registrations'),
+}
+
+
+class RHFocalPointPermissions(RHManageRegFormsBase):
+    """Choose what focal points can do on all registration forms of the event."""
+
+    def _process(self):
+        permissions = get_focal_point_permissions(self.event)
+        current = {name: permission in permissions for name, (permission, __) in FOCAL_POINT_PERMISSIONS.items()}
+        form = FocalPointPermissionsForm(obj=FormDefaults(**current))
+        if not form.validate_on_submit():
+            return jsonify_form(form)
+        updates = {name: form[name].data for name, enabled in current.items() if form[name].data != enabled}
+        if updates:
+            set_focal_point_permissions(self.event, **updates)
+            changes = {name: (current[name], enabled) for name, enabled in updates.items()}
+            titles = {name: title for name, (__, title) in FOCAL_POINT_PERMISSIONS.items()}
+            self.event.log(
+                EventLogRealm.management,
+                LogKind.change,
+                'Registration',
+                'Focal point permissions changed',
+                session.user,
+                data={'Changes': make_diff_log(changes, titles)},
+            )
+        return jsonify_data(flash=False)
 
 
 class RHRegFormAffiliationCatalogs(RHManageRegFormBase):

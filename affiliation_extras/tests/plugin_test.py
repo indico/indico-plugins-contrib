@@ -510,142 +510,31 @@ class TestRegistrationFormSettings:
             AffiliationExtrasPlugin.instance._persist_focal_point_setting(dummy_regform)
         assert focal_point_management_enabled(dummy_regform) is False
 
-    @SWITCHES
-    @pytest.mark.parametrize(
-        ('initially_manage', 'initially_moderate'),
-        ((True, True), (True, False), (False, True), (False, False)),
-        ids=('initially-both', 'initially-manage-only', 'initially-moderate-only', 'initially-neither'),
-    )
-    def test_settings_save_persists_event_wide_switches(
-        self,
-        dummy_regform,
-        app,
-        create_representation_field,
-        manage,
-        moderate,
-        initially_manage,
-        initially_moderate,
-    ):
+    def test_settings_save_leaves_event_wide_switches_alone(self, dummy_regform, app, create_representation_field):
         from indico_affiliation_extras.plugin import AffiliationExtrasPlugin
 
         create_representation_field(dummy_regform)
-        set_focal_point_permissions(dummy_regform.event, editing=initially_manage, moderation=initially_moderate)
-        data = {
-            'focal_point_management': '1',
-            'focal_point_editing_initial': '1' if initially_manage else '0',
-            'focal_point_moderation_initial': '1' if initially_moderate else '0',
-        }
-        if manage:
-            data['focal_point_editing'] = '1'
-        if moderate:
-            data['focal_point_moderation'] = '1'
-        with app.test_request_context(method='POST', data=data):
-            AffiliationExtrasPlugin.instance._persist_focal_point_setting(dummy_regform)
-
-        permissions = get_focal_point_permissions(dummy_regform.event)
-        assert ('registration_edit' in permissions) == manage
-        assert ('registration_moderation' in permissions) == moderate
-
-    def test_settings_save_keeps_concurrent_change(self, dummy_regform, app, create_representation_field):
-        from indico_affiliation_extras.plugin import AffiliationExtrasPlugin
-
-        create_representation_field(dummy_regform)
-        page_values = {'focal_point_editing': '1', 'focal_point_moderation': '1'}
-        initial_values = {'focal_point_editing_initial': '1', 'focal_point_moderation_initial': '1'}
-        set_focal_point_permissions(dummy_regform.event, moderation=False)
-
-        with app.test_request_context(method='POST', data={**page_values, **initial_values}):
+        set_focal_point_permissions(dummy_regform.event, editing=True, moderation=False)
+        with app.test_request_context(method='POST', data={'focal_point_management': '1'}):
             AffiliationExtrasPlugin.instance._persist_focal_point_setting(dummy_regform)
 
         assert get_focal_point_permissions(dummy_regform.event) == {'registration_edit'}
-
-    def test_settings_change_is_logged(self, dummy_regform, app, create_representation_field):
-        from indico_affiliation_extras.plugin import AffiliationExtrasPlugin
-
-        create_representation_field(dummy_regform)
-        data = {
-            'focal_point_editing': '1',
-            'focal_point_editing_initial': '1',
-            'focal_point_moderation_initial': '1',
-        }
-        with app.test_request_context(method='POST', data=data):
-            AffiliationExtrasPlugin.instance._persist_focal_point_setting(dummy_regform)
-
-        entry = dummy_regform.event.log_entries.one()
-        assert entry.kind == LogKind.change
-        assert entry.module == 'Registration'
-        assert entry.summary == 'Focal point permissions changed'
-        assert entry.data['Changes'] == {
-            '_diff': True,
-            'Focal points can moderate registrations': [True, False, 'bool'],
-        }
-
-    def test_unchanged_settings_are_not_logged(self, dummy_regform, app, create_representation_field):
-        from indico_affiliation_extras.plugin import AffiliationExtrasPlugin
-
-        create_representation_field(dummy_regform)
-        data = {
-            'focal_point_editing': '1',
-            'focal_point_moderation': '1',
-            'focal_point_editing_initial': '1',
-            'focal_point_moderation_initial': '1',
-        }
-        with app.test_request_context(method='POST', data=data):
-            AffiliationExtrasPlugin.instance._persist_focal_point_setting(dummy_regform)
-
         assert not dummy_regform.event.log_entries.has_rows()
 
-    def test_settings_save_keeps_event_wide_switches_without_representation_field(self, dummy_regform, app):
-        from indico_affiliation_extras.plugin import AffiliationExtrasPlugin
-
-        # A page rendered while the form still had a representation field sends the initial values.
-        data = {'focal_point_editing_initial': '1', 'focal_point_moderation_initial': '1'}
-        with app.test_request_context(method='POST', data=data):
-            AffiliationExtrasPlugin.instance._persist_focal_point_setting(dummy_regform)
-
-        assert get_focal_point_permissions(dummy_regform.event) == {'registration_edit', 'registration_moderation'}
-
-    def test_settings_save_keeps_event_wide_switches_after_adding_representation_field(
-        self, dummy_regform, app, create_representation_field
-    ):
-        from indico_affiliation_extras.plugin import AffiliationExtrasPlugin
-
-        plugin = AffiliationExtrasPlugin.instance
-        with app.test_request_context(), plugin.plugin_context():
-            html = plugin._render_regform_focal_point_setting(regform=dummy_regform)
-        data = dict(fromstring(f'<form>{html}</form>').form_values())
-        create_representation_field(dummy_regform)
-
-        with app.test_request_context(method='POST', data=data):
-            plugin._persist_focal_point_setting(dummy_regform)
-
-        assert get_focal_point_permissions(dummy_regform.event) == {'registration_edit', 'registration_moderation'}
-
     @pytest.mark.usefixtures('request_context')
-    def test_settings_render_event_wide_switches(self, dummy_regform, create_representation_field):
+    def test_settings_render_only_the_form_switch(self, dummy_regform, create_representation_field):
         from indico_affiliation_extras.plugin import AffiliationExtrasPlugin
 
         create_representation_field(dummy_regform)
         set_focal_point_management_enabled(dummy_regform, True)
-        set_focal_point_permissions(dummy_regform.event, editing=True, moderation=False)
 
         plugin = AffiliationExtrasPlugin.instance
         with plugin.plugin_context():
             html = plugin._render_regform_focal_point_setting(regform=dummy_regform)
 
         inputs = fromstring(f'<form>{html}</form>').inputs
-        assert set(inputs.keys()) == {
-            'focal_point_management',
-            'focal_point_editing',
-            'focal_point_moderation',
-            'focal_point_editing_initial',
-            'focal_point_moderation_initial',
-        }
+        assert set(inputs.keys()) == {'focal_point_management'}
         assert inputs['focal_point_management'].checked
-        assert inputs['focal_point_editing'].checked
-        assert not inputs['focal_point_moderation'].checked
-        assert inputs['focal_point_editing_initial'].value == '1'
-        assert inputs['focal_point_moderation_initial'].value == '0'
 
     @pytest.mark.usefixtures('request_context')
     @SWITCHES
@@ -664,6 +553,93 @@ class TestRegistrationFormSettings:
             html = plugin._render_regform_focal_point_setting(regform=dummy_regform)
 
         assert ('form-field-warning' in html) == (management and not manage and not moderate)
+
+
+def _focal_point_permissions_url(event):
+    return f'/event/{event.id}/manage/affiliation-extras/focal-point-permissions'
+
+
+@pytest.mark.usefixtures('no_csrf_check')
+class TestFocalPointPermissionsSettings:
+    @pytest.fixture
+    def manager_client(self, test_client, dummy_regform, dummy_user):
+        set_feature_enabled(dummy_regform.event, 'registration', True)
+        dummy_regform.event.update_principal(dummy_user, full_access=True)
+        _login(test_client, dummy_user)
+        return test_client
+
+    @pytest.mark.parametrize('has_field', (True, False), ids=('representation-field', 'no-representation-field'))
+    def test_dashboard_links_to_switches(self, manager_client, dummy_regform, create_representation_field, has_field):
+        if has_field:
+            create_representation_field(dummy_regform)
+        event = dummy_regform.event
+
+        resp = manager_client.get(f'/event/{event.id}/manage/registration/')
+
+        assert resp.status_code == 200
+        (button,) = fromstring(resp.data).xpath('//button[@data-href=$url]', url=_focal_point_permissions_url(event))
+        assert ('disabled' in button.attrib) == (not has_field)
+
+    @pytest.mark.parametrize(
+        ('role', 'status'),
+        (('manager', 200), ('registration_manager', 200), ('focal_point', 403), ('user', 403)),
+    )
+    def test_access(self, test_client, dummy_regform, dummy_user, setup_focal_point, role, status):
+        event = dummy_regform.event
+        user = dummy_user
+        if role == 'manager':
+            event.update_principal(user, full_access=True)
+        elif role == 'registration_manager':
+            event.update_principal(user, add_permissions={'registration'})
+        elif role == 'focal_point':
+            user, __, __ = setup_focal_point(dummy_regform)
+        _login(test_client, user)
+
+        resp = test_client.get(_focal_point_permissions_url(event))
+
+        assert resp.status_code == status
+
+    @SWITCHES
+    def test_dialog_shows_switches(self, manager_client, dummy_regform, manage, moderate):
+        set_focal_point_permissions(dummy_regform.event, editing=manage, moderation=moderate)
+
+        resp = manager_client.get(_focal_point_permissions_url(dummy_regform.event))
+
+        assert resp.status_code == 200
+        (form,) = fromstring(resp.json['html']).xpath('//form')
+        assert form.inputs['editing'].checked == manage
+        assert form.inputs['moderation'].checked == moderate
+
+    @SWITCHES
+    def test_save_updates_switches_and_logs(self, manager_client, dummy_regform, dummy_user, manage, moderate):
+        event = dummy_regform.event
+        data = {'csrf_token': _csrf_token(manager_client)}
+        if manage:
+            data['editing'] = 'y'
+        if moderate:
+            data['moderation'] = 'y'
+
+        resp = manager_client.post(_focal_point_permissions_url(event), data=data)
+
+        assert resp.status_code == 200
+        assert resp.json['success']
+        permissions = get_focal_point_permissions(event)
+        assert ('registration_edit' in permissions) == manage
+        assert ('registration_moderation' in permissions) == moderate
+        titles = {
+            'Focal points can manage registrations': manage,
+            'Focal points can moderate registrations': moderate,
+        }
+        changes = {title: [True, False, 'bool'] for title, enabled in titles.items() if not enabled}
+        entries = event.log_entries.filter_by(module='Registration').all()
+        if not changes:
+            assert not entries
+            return
+        (entry,) = entries
+        assert entry.kind == LogKind.change
+        assert entry.summary == 'Focal point permissions changed'
+        assert entry.user == dummy_user
+        assert entry.data['Changes'] == {'_diff': True, **changes}
 
 
 class TestFocalPointPermissions:
