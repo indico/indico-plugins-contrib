@@ -12,7 +12,7 @@ from flask import jsonify, session
 from marshmallow import ValidationError, fields, validate, validates_schema
 from sqlalchemy.orm import joinedload
 from webargs.flaskparser import abort
-from werkzeug.exceptions import Forbidden, NotFound
+from werkzeug.exceptions import BadRequest, Forbidden, NotFound
 
 from indico.core.db import db
 from indico.core.marshmallow import mm
@@ -36,6 +36,7 @@ from indico.web.args import use_kwargs
 from indico.web.forms.base import FormDefaults
 from indico.web.util import jsonify_data, jsonify_form
 
+from indico_affiliation_extras import _
 from indico_affiliation_extras.controllers.base import (
     AffiliationGroupsWithUsersMixin,
     AffiliationTagsWithUsersMixin,
@@ -53,6 +54,7 @@ from indico_affiliation_extras.models.groups import AffiliationGroup
 from indico_affiliation_extras.models.lists import AffiliationList
 from indico_affiliation_extras.models.tags import AffiliationTag
 from indico_affiliation_extras.permissions import (
+    event_has_representation_field,
     focal_point_management_enabled,
     get_focal_point_permissions,
     is_scoped_focal_point,
@@ -69,6 +71,12 @@ from indico_affiliation_extras.util import (
     get_users_by_affiliation,
     resolve_affiliations,
 )
+
+
+FOCAL_POINT_SWITCHES = {
+    'editing': {'permission': 'registration_edit', 'title': 'Focal points can manage registrations'},
+    'moderation': {'permission': 'registration_moderation', 'title': 'Focal points can moderate registrations'},
+}
 
 
 class SearchRepresentationAffiliationsMixin(SearchAffiliationsMixin):
@@ -120,33 +128,31 @@ class RHManageSearchRepresentationAffiliation(
             raise Forbidden
 
 
-FOCAL_POINT_PERMISSIONS = {
-    'editing': ('registration_edit', 'Focal points can manage registrations'),
-    'moderation': ('registration_moderation', 'Focal points can moderate registrations'),
-}
-
-
 class RHFocalPointPermissions(RHManageRegFormsBase):
     """Choose what focal points can do on all registration forms of the event."""
 
     def _process(self):
+        if not event_has_representation_field(self.event):
+            raise BadRequest(_('Focal point permissions require a registration form with a representation field.'))
         permissions = get_focal_point_permissions(self.event)
-        current = {name: permission in permissions for name, (permission, __) in FOCAL_POINT_PERMISSIONS.items()}
+        current = {name: switch['permission'] in permissions for name, switch in FOCAL_POINT_SWITCHES.items()}
         form = FocalPointPermissionsForm(obj=FormDefaults(**current))
         if not form.validate_on_submit():
             return jsonify_form(form)
-        updates = {name: form[name].data for name, enabled in current.items() if form[name].data != enabled}
-        if updates:
-            set_focal_point_permissions(self.event, **updates)
-            changes = {name: (current[name], enabled) for name, enabled in updates.items()}
-            titles = {name: title for name, (__, title) in FOCAL_POINT_PERMISSIONS.items()}
+        changes = {name: (old, form[name].data) for name, old in current.items() if form[name].data != old}
+        if changes:
+            set_focal_point_permissions(self.event, **{name: new for name, (__, new) in changes.items()})
             self.event.log(
                 EventLogRealm.management,
                 LogKind.change,
                 'Registration',
                 'Focal point permissions changed',
                 session.user,
-                data={'Changes': make_diff_log(changes, titles)},
+                data={
+                    'Changes': make_diff_log(
+                        changes, {name: switch['title'] for name, switch in FOCAL_POINT_SWITCHES.items()}
+                    )
+                },
             )
         return jsonify_data(flash=False)
 

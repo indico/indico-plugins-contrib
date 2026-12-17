@@ -44,6 +44,7 @@ from indico_affiliation_extras.focal_points import (
 )
 from indico_affiliation_extras.models.catalogs import AffiliationCatalog
 from indico_affiliation_extras.permissions import (
+    event_has_representation_field,
     focal_point_management_enabled,
     get_focal_point_permissions,
     is_scoped_focal_point,
@@ -189,11 +190,8 @@ class AffiliationExtrasPlugin(IndicoPlugin):
         )
 
     def _render_focal_point_permissions(self, event, **kwargs):
-        regforms = (regform for regform in event.registration_forms if not regform.is_deleted)
         return render_plugin_template(
-            'focal_point_permissions.html',
-            event=event,
-            disabled=not any(regform_has_representation_field(regform) for regform in regforms),
+            'focal_point_permissions.html', event=event, disabled=not event_has_representation_field(event)
         )
 
     def _persist_focal_point_setting(self, regform, **kwargs):

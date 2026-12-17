@@ -586,21 +586,33 @@ class TestFocalPointPermissionsSettings:
     )
     def test_access(self, test_client, dummy_regform, dummy_user, setup_focal_point, role, status):
         event = dummy_regform.event
-        user = dummy_user
+        focal, __, __ = setup_focal_point(dummy_regform)
+        user = focal if role == 'focal_point' else dummy_user
         if role == 'manager':
             event.update_principal(user, full_access=True)
         elif role == 'registration_manager':
             event.update_principal(user, add_permissions={'registration'})
-        elif role == 'focal_point':
-            user, __, __ = setup_focal_point(dummy_regform)
         _login(test_client, user)
 
         resp = test_client.get(_focal_point_permissions_url(event))
 
         assert resp.status_code == status
 
+    @pytest.mark.parametrize('method', ('get', 'post'))
+    def test_rejected_without_representation_field(self, manager_client, dummy_regform, method):
+        event = dummy_regform.event
+
+        resp = getattr(manager_client, method)(
+            _focal_point_permissions_url(event), data={'csrf_token': _csrf_token(manager_client)}
+        )
+
+        assert resp.status_code == 400
+        assert get_focal_point_permissions(event) == {'registration_edit', 'registration_moderation'}
+        assert not event.log_entries.filter_by(module='Registration').has_rows()
+
     @SWITCHES
-    def test_dialog_shows_switches(self, manager_client, dummy_regform, manage, moderate):
+    def test_dialog_shows_switches(self, manager_client, dummy_regform, create_representation_field, manage, moderate):
+        create_representation_field(dummy_regform)
         set_focal_point_permissions(dummy_regform.event, editing=manage, moderation=moderate)
 
         resp = manager_client.get(_focal_point_permissions_url(dummy_regform.event))
@@ -611,8 +623,25 @@ class TestFocalPointPermissionsSettings:
         assert form.inputs['moderation'].checked == moderate
 
     @SWITCHES
-    def test_save_updates_switches_and_logs(self, manager_client, dummy_regform, dummy_user, manage, moderate):
+    @pytest.mark.parametrize(
+        ('initially_manage', 'initially_moderate'),
+        ((True, True), (True, False), (False, True), (False, False)),
+        ids=('initially-both', 'initially-manage-only', 'initially-moderate-only', 'initially-neither'),
+    )
+    def test_save_updates_switches_and_logs(
+        self,
+        manager_client,
+        dummy_regform,
+        dummy_user,
+        create_representation_field,
+        manage,
+        moderate,
+        initially_manage,
+        initially_moderate,
+    ):
         event = dummy_regform.event
+        create_representation_field(dummy_regform)
+        set_focal_point_permissions(event, editing=initially_manage, moderation=initially_moderate)
         data = {'csrf_token': _csrf_token(manager_client)}
         if manage:
             data['editing'] = 'y'
@@ -626,20 +655,20 @@ class TestFocalPointPermissionsSettings:
         permissions = get_focal_point_permissions(event)
         assert ('registration_edit' in permissions) == manage
         assert ('registration_moderation' in permissions) == moderate
-        titles = {
-            'Focal points can manage registrations': manage,
-            'Focal points can moderate registrations': moderate,
+        switches = {
+            'Focal points can manage registrations': (initially_manage, manage),
+            'Focal points can moderate registrations': (initially_moderate, moderate),
         }
-        changes = {title: [True, False, 'bool'] for title, enabled in titles.items() if not enabled}
-        entries = event.log_entries.filter_by(module='Registration').all()
+        changes = {title: [old, new, 'bool'] for title, (old, new) in switches.items() if old != new}
+        log = event.log_entries.filter_by(module='Registration')
         if not changes:
-            assert not entries
-            return
-        (entry,) = entries
-        assert entry.kind == LogKind.change
-        assert entry.summary == 'Focal point permissions changed'
-        assert entry.user == dummy_user
-        assert entry.data['Changes'] == {'_diff': True, **changes}
+            assert not log.has_rows()
+        else:
+            entry = log.one()
+            assert entry.kind == LogKind.change
+            assert entry.summary == 'Focal point permissions changed'
+            assert entry.user == dummy_user
+            assert entry.data['Changes'] == {'_diff': True, **changes}
 
 
 class TestFocalPointPermissions:

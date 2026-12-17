@@ -54,6 +54,10 @@ def regform_has_representation_field(regform):
     return any(field.input_type == RepresentationField.name for field in regform.active_fields)
 
 
+def event_has_representation_field(event):
+    return any(regform_has_representation_field(regform) for regform in event.registration_forms)
+
+
 def event_has_focal_managed_regform(event):
     return any(
         focal_point_management_enabled(regform) for regform in event.registration_forms if not regform.is_deleted
