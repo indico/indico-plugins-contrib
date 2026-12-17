@@ -699,6 +699,17 @@ class TestFocalPointPermissions:
         assert not out_range.can_manage(focal, 'registration_moderation')
         assert not in_range.can_manage(focal, 'registration')
 
+    @pytest.mark.parametrize('permission', (None, 'ANY', 'registration', 'registration_checkin'))
+    def test_unrelated_permission_check_runs_no_queries(self, db, dummy_event, dummy_user, count_queries, permission):
+        from indico_affiliation_extras.plugin import AffiliationExtrasPlugin
+
+        db.session.flush()
+        with count_queries() as count:
+            AffiliationExtrasPlugin.instance._grant_focal_point_registration_permissions(
+                type(dummy_event), dummy_event, user=dummy_user, permission=permission
+            )
+        assert count() == 0
+
     @SWITCHES
     def test_event_switches_do_not_restrict_genuine_manager(
         self, dummy_regform, setup_focal_point, get_scoped_list, manage, moderate

@@ -310,6 +310,8 @@ class AffiliationExtrasPlugin(IndicoPlugin):
 
     def _grant_focal_point_registration_permissions(self, sender, obj, user=None, permission=None, **kwargs):
         # Never return False, which would deny a genuine manager; the blacklist signals do the bounding.
+        if permission not in {'registration_edit', 'registration_moderation'}:
+            return
         if permission in get_focal_point_permissions(obj) and is_scoped_focal_point(obj, user):
             return True
 
