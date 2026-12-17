@@ -1,4 +1,5 @@
 {% from 'forms/_form.html' import form_fieldset %}
+{% from 'message_box.html' import message_box %}
 {% from '_switch.html' import switch %}
 
 {% call form_fieldset(_('Focal point management')) %}
@@ -9,8 +10,20 @@
         <div class="form-field">
             {{ switch(id='focal-point-management', name='focal_point_management', checked=enabled, disabled=disabled) }}
             <div class="form-field-description">
-                {% trans %}Let affiliation focal points manage and moderate the registrations that represent their own affiliations. Requires a representation field on the form.{% endtrans %}
+                {% trans %}
+                    Let affiliation focal points access the registrations on this form that represent their own
+                    affiliations. Requires a representation field on the form. What they can do is chosen in the
+                    focal point permissions of the registration management page.
+                {% endtrans %}
             </div>
+            {% if enabled and not has_permissions %}
+                {%- call message_box('warning', fixed_width=true, classes='i-form-field-fixed-width form-field-warning') -%}
+                    {% trans %}
+                        With both focal point permissions turned off, focal points have no access to registrations
+                        but can still receive copies of emails sent to registrants.
+                    {% endtrans %}
+                {%- endcall -%}
+            {% endif %}
         </div>
     </div>
 {% endcall %}

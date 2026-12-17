@@ -15,29 +15,36 @@ from webargs.flaskparser import abort
 from werkzeug.exceptions import Forbidden, NotFound
 
 from indico.core.db import db
+from indico.core.errors import UserValueError
 from indico.core.marshmallow import mm
 from indico.modules.events import EventLogRealm
 from indico.modules.events.registration.controllers.display import RHRegistrationFormFieldActionBase
 from indico.modules.events.registration.controllers.management import (
     RHManageRegFormBase,
+    RHManageRegFormsBase,
     RHManageRegistrationFieldActionBase,
 )
 from indico.modules.events.registration.models.invitations import InvitationState, RegistrationInvitation
 from indico.modules.events.registration.schemas import RegistrationInvitationSchema
 from indico.modules.events.registration.util import create_invitation
 from indico.modules.logs import LogKind
+from indico.modules.logs.util import make_diff_log
 from indico.modules.users.models.affiliations import Affiliation
 from indico.modules.users.models.users import User
 from indico.modules.users.util import SearchAffiliationsMixin
 from indico.util.marshmallow import LowercaseString, ModelField, no_relative_urls, not_empty
 from indico.web.args import use_kwargs
+from indico.web.forms.base import FormDefaults
+from indico.web.util import jsonify_data, jsonify_form
 
+from indico_affiliation_extras import _
 from indico_affiliation_extras.controllers.base import (
     AffiliationGroupsWithUsersMixin,
     AffiliationTagsWithUsersMixin,
     SearchAffiliationsExtendedMixin,
 )
 from indico_affiliation_extras.focal_points import get_event_catalog_affiliation_ids, get_event_catalog_focal_points
+from indico_affiliation_extras.forms import FocalPointPermissionsForm
 from indico_affiliation_extras.invitations import (
     AffiliationCatalogRecipientSource,
     filter_invitation_recipients,
@@ -47,7 +54,13 @@ from indico_affiliation_extras.models.contacts import AffiliationContactList
 from indico_affiliation_extras.models.groups import AffiliationGroup
 from indico_affiliation_extras.models.lists import AffiliationList
 from indico_affiliation_extras.models.tags import AffiliationTag
-from indico_affiliation_extras.permissions import focal_point_management_enabled, is_scoped_focal_point
+from indico_affiliation_extras.permissions import (
+    event_has_representation_field,
+    focal_point_management_enabled,
+    get_focal_point_permissions,
+    is_scoped_focal_point,
+    set_focal_point_permissions,
+)
 from indico_affiliation_extras.schemas import (
     AffiliationCatalogOptionSchema,
     AffiliationWithUsersSchema,
@@ -59,6 +72,12 @@ from indico_affiliation_extras.util import (
     get_users_by_affiliation,
     resolve_affiliations,
 )
+
+
+FOCAL_POINT_SWITCHES = {
+    'editing': {'permission': 'registration_edit', 'title': 'Focal points can manage registrations'},
+    'moderation': {'permission': 'registration_moderation', 'title': 'Focal points can moderate registrations'},
+}
 
 
 class SearchRepresentationAffiliationsMixin(SearchAffiliationsMixin):
@@ -108,6 +127,31 @@ class RHManageSearchRepresentationAffiliation(
         RHManageRegistrationFieldActionBase._check_access(self)
         if not focal_point_management_enabled(self.regform) and is_scoped_focal_point(self.event, session.user):
             raise Forbidden
+
+
+class RHFocalPointPermissions(RHManageRegFormsBase):
+    """Choose what focal points can do on all registration forms of the event."""
+
+    def _process(self):
+        if not event_has_representation_field(self.event):
+            raise UserValueError(_('Focal point permissions require a registration form with a representation field.'))
+        permissions = get_focal_point_permissions(self.event)
+        current = {name: switch['permission'] in permissions for name, switch in FOCAL_POINT_SWITCHES.items()}
+        form = FocalPointPermissionsForm(obj=FormDefaults(**current))
+        if not form.validate_on_submit():
+            return jsonify_form(form)
+        changes = {name: (old, form[name].data) for name, old in current.items() if form[name].data != old}
+        if changes:
+            set_focal_point_permissions(self.event, **{name: new for name, (__, new) in changes.items()})
+            self.event.log(
+                EventLogRealm.management,
+                LogKind.change,
+                'Registration',
+                'Focal point permissions changed',
+                session.user,
+                data={'Changes': make_diff_log(changes, FOCAL_POINT_SWITCHES)},
+            )
+        return jsonify_data(flash=False)
 
 
 class RHRegFormAffiliationCatalogs(RHManageRegFormBase):

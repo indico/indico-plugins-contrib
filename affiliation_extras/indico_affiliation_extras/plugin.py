@@ -22,8 +22,7 @@ from indico.modules.events.registration.views import (
     WPDisplayRegistrationFormSimpleEvent,
     WPManageRegistration,
 )
-from indico.modules.logs import AppLogRealm, LogKind
-from indico.modules.logs.models.entries import EventLogRealm
+from indico.modules.logs import AppLogRealm, EventLogRealm, LogKind
 from indico.modules.logs.util import make_diff_log
 from indico.modules.users.schemas import AffiliationArgs, AffiliationSchema
 from indico.modules.users.views import WPAffiliationsDashboard
@@ -45,8 +44,9 @@ from indico_affiliation_extras.focal_points import (
 )
 from indico_affiliation_extras.models.catalogs import AffiliationCatalog
 from indico_affiliation_extras.permissions import (
-    FOCAL_POINT_PERMISSIONS,
+    event_has_representation_field,
     focal_point_management_enabled,
+    get_focal_point_permissions,
     is_scoped_focal_point,
     regform_has_representation_field,
     set_focal_point_management_enabled,
@@ -114,6 +114,7 @@ class AffiliationExtrasPlugin(IndicoPlugin):
             sender='affiliation-representation-email',
         )
         self.template_hook('extra-regform-edit-settings', self._render_regform_focal_point_setting)
+        self.template_hook('extra-registration-settings', self._render_focal_point_permissions)
 
     def get_blueprints(self):
         return blueprint
@@ -184,7 +185,13 @@ class AffiliationExtrasPlugin(IndicoPlugin):
         return render_plugin_template(
             'regform_focal_point_setting.html',
             enabled=focal_point_management_enabled(regform),
+            has_permissions=bool(get_focal_point_permissions(regform.event)),
             disabled=not regform_has_representation_field(regform),
+        )
+
+    def _render_focal_point_permissions(self, event, **kwargs):
+        return render_plugin_template(
+            'focal_point_permissions.html', event=event, disabled=not event_has_representation_field(event)
         )
 
     def _persist_focal_point_setting(self, regform, **kwargs):
@@ -242,7 +249,11 @@ class AffiliationExtrasPlugin(IndicoPlugin):
         if not event_ids:
             return None
         events = Event.query.filter(Event.id.in_(event_ids)).all()
-        return {event.id: {'conference_manager'} for event in events if is_scoped_focal_point(event, user)}
+        return {
+            event.id: {'conference_manager'}
+            for event in events
+            if get_focal_point_permissions(event) and is_scoped_focal_point(event, user)
+        }
 
     def _merge_users(self, target, source, **kwargs):
         merge_focal_points(target, source)
@@ -274,7 +285,9 @@ class AffiliationExtrasPlugin(IndicoPlugin):
 
     def _grant_focal_point_registration_permissions(self, sender, obj, user=None, permission=None, **kwargs):
         # Never return False, which would deny a genuine manager; the blacklist signals do the bounding.
-        if permission in FOCAL_POINT_PERMISSIONS and is_scoped_focal_point(obj, user):
+        if permission not in {'registration_edit', 'registration_moderation'}:
+            return
+        if permission in get_focal_point_permissions(obj) and is_scoped_focal_point(obj, user):
             return True
 
     def _filter_user_search_results(self, sender, user, results, **kwargs):
