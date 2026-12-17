@@ -12,9 +12,10 @@ from flask import jsonify, session
 from marshmallow import ValidationError, fields, validate, validates_schema
 from sqlalchemy.orm import joinedload
 from webargs.flaskparser import abort
-from werkzeug.exceptions import BadRequest, Forbidden, NotFound
+from werkzeug.exceptions import Forbidden, NotFound
 
 from indico.core.db import db
+from indico.core.errors import UserValueError
 from indico.core.marshmallow import mm
 from indico.modules.events import EventLogRealm
 from indico.modules.events.registration.controllers.display import RHRegistrationFormFieldActionBase
@@ -133,7 +134,7 @@ class RHFocalPointPermissions(RHManageRegFormsBase):
 
     def _process(self):
         if not event_has_representation_field(self.event):
-            raise BadRequest(_('Focal point permissions require a registration form with a representation field.'))
+            raise UserValueError(_('Focal point permissions require a registration form with a representation field.'))
         permissions = get_focal_point_permissions(self.event)
         current = {name: switch['permission'] in permissions for name, switch in FOCAL_POINT_SWITCHES.items()}
         form = FocalPointPermissionsForm(obj=FormDefaults(**current))
@@ -148,11 +149,7 @@ class RHFocalPointPermissions(RHManageRegFormsBase):
                 'Registration',
                 'Focal point permissions changed',
                 session.user,
-                data={
-                    'Changes': make_diff_log(
-                        changes, {name: switch['title'] for name, switch in FOCAL_POINT_SWITCHES.items()}
-                    )
-                },
+                data={'Changes': make_diff_log(changes, FOCAL_POINT_SWITCHES)},
             )
         return jsonify_data(flash=False)
 

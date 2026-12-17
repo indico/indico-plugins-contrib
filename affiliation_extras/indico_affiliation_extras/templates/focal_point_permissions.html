@@ -7,12 +7,11 @@
         </div>
         <div class="toolbar">
             <div class="group">
-                <button class="i-button icon-settings"
+                <button class="i-button icon-settings {% if disabled %}disabled{% endif %}"
                         data-title="{% trans %}Focal point permissions{% endtrans %}"
                         data-href="{{ url_for_plugin('affiliation_extras.focal_point_permissions', event) }}"
                         data-ajax-dialog
                         {% if disabled %}
-                            disabled
                             title="{% trans %}Requires a registration form with a representation field{% endtrans %}"
                         {% endif %}>
                     {%- trans %}Configure{% endtrans -%}

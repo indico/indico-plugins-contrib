@@ -568,17 +568,30 @@ class TestFocalPointPermissionsSettings:
         _login(test_client, dummy_user)
         return test_client
 
-    @pytest.mark.parametrize('has_field', (True, False), ids=('representation-field', 'no-representation-field'))
-    def test_dashboard_links_to_switches(self, manager_client, dummy_regform, create_representation_field, has_field):
-        if has_field:
-            create_representation_field(dummy_regform)
+    @pytest.mark.parametrize('field', ('active', 'none', 'deleted-form'))
+    def test_dashboard_links_to_switches(
+        self, db, manager_client, dummy_regform, create_regform, create_representation_field, field
+    ):
         event = dummy_regform.event
+        if field == 'active':
+            create_representation_field(dummy_regform)
+        elif field == 'deleted-form':
+            deleted_regform = create_regform(event, title='Deleted')
+            create_representation_field(deleted_regform)
+            deleted_regform.is_deleted = True
+            db.session.flush()
+            db.session.expire(event)
 
         resp = manager_client.get(f'/event/{event.id}/manage/registration/')
 
         assert resp.status_code == 200
         (button,) = fromstring(resp.data).xpath('//button[@data-href=$url]', url=_focal_point_permissions_url(event))
-        assert ('disabled' in button.attrib) == (not has_field)
+        if field == 'active':
+            assert 'disabled' not in button.classes
+            assert 'title' not in button.attrib
+        else:
+            assert 'disabled' in button.classes
+            assert button.get('title') == 'Requires a registration form with a representation field'
 
     @pytest.mark.parametrize(
         ('role', 'status'),
@@ -602,11 +615,16 @@ class TestFocalPointPermissionsSettings:
     def test_rejected_without_representation_field(self, manager_client, dummy_regform, method):
         event = dummy_regform.event
 
-        resp = getattr(manager_client, method)(
-            _focal_point_permissions_url(event), data={'csrf_token': _csrf_token(manager_client)}
-        )
+        url = _focal_point_permissions_url(event)
+        headers = {'X-Requested-With': 'XMLHttpRequest'}
+
+        if method == 'get':
+            resp = manager_client.get(url, headers=headers)
+        else:
+            resp = manager_client.post(url, headers=headers, data={'csrf_token': _csrf_token(manager_client)})
 
         assert resp.status_code == 400
+        assert resp.json['error']['error_uuid'] is None
         assert get_focal_point_permissions(event) == {'registration_edit', 'registration_moderation'}
         assert not event.log_entries.filter_by(module='Registration').has_rows()
 
