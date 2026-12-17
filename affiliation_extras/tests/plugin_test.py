@@ -5,12 +5,12 @@
 # redistribute them and/or modify them under the terms of the;
 # MIT License see the LICENSE file for more details.
 
-import re
 from datetime import timedelta
 
 import email_validator
 import pytest
 from flask import session
+from lxml.html import fromstring
 
 from indico.core import signals
 from indico.core.errors import UserValueError
@@ -613,12 +613,7 @@ class TestRegistrationFormSettings:
         plugin = AffiliationExtrasPlugin.instance
         with app.test_request_context(), plugin.plugin_context():
             html = plugin._render_regform_focal_point_setting(regform=dummy_regform)
-        # Browsers submit neither disabled nor unchecked checkboxes.
-        data = {
-            re.search(r'name="(\w+)"', tag).group(1): re.search(r'value="(\w*)"', tag).group(1)
-            for tag in re.findall(r'<input [^>]*>', html)
-            if ' disabled' not in tag and ('type="checkbox"' not in tag or ' checked' in tag)
-        }
+        data = dict(fromstring(f'<form>{html}</form>').form_values())
         create_representation_field(dummy_regform)
 
         with app.test_request_context(method='POST', data=data):
@@ -638,19 +633,19 @@ class TestRegistrationFormSettings:
         with plugin.plugin_context():
             html = plugin._render_regform_focal_point_setting(regform=dummy_regform)
 
-        inputs = {name: tag for tag, name in re.findall(r'(<input [^>]*name="(focal_point_\w+)"[^>]*>)', html)}
-        assert inputs.keys() == {
+        inputs = fromstring(f'<form>{html}</form>').inputs
+        assert set(inputs.keys()) == {
             'focal_point_management',
             'focal_point_editing',
             'focal_point_moderation',
             'focal_point_editing_initial',
             'focal_point_moderation_initial',
         }
-        assert ' checked' in inputs['focal_point_management']
-        assert ' checked' in inputs['focal_point_editing']
-        assert ' checked' not in inputs['focal_point_moderation']
-        assert 'value="1"' in inputs['focal_point_editing_initial']
-        assert 'value="0"' in inputs['focal_point_moderation_initial']
+        assert inputs['focal_point_management'].checked
+        assert inputs['focal_point_editing'].checked
+        assert not inputs['focal_point_moderation'].checked
+        assert inputs['focal_point_editing_initial'].value == '1'
+        assert inputs['focal_point_moderation_initial'].value == '0'
 
     @pytest.mark.usefixtures('request_context')
     @SWITCHES
@@ -700,10 +695,9 @@ class TestFocalPointPermissions:
         assert not in_range.can_manage(focal, 'registration')
 
     @pytest.mark.parametrize('permission', (None, 'ANY', 'registration', 'registration_checkin'))
-    def test_unrelated_permission_check_runs_no_queries(self, db, dummy_event, dummy_user, count_queries, permission):
+    def test_unrelated_permission_check_runs_no_queries(self, dummy_event, dummy_user, count_queries, permission):
         from indico_affiliation_extras.plugin import AffiliationExtrasPlugin
 
-        db.session.flush()
         with count_queries() as count:
             AffiliationExtrasPlugin.instance._grant_focal_point_registration_permissions(
                 type(dummy_event), dummy_event, user=dummy_user, permission=permission
@@ -1118,15 +1112,15 @@ class TestAffiliationContactsSave:
 class TestFocalPointSwitchActions:
     @SWITCHES
     @pytest.mark.parametrize(
-        ('method', 'path', 'capability'),
+        ('method', 'path', 'capability', 'state'),
         (
-            ('get', '', None),
-            ('get', 'create', 'manage'),
-            ('get', '{id}/edit', 'manage'),
-            ('post', 'delete', 'manage'),
-            ('post', '{id}/approve', 'moderate'),
-            ('post', '{id}/withdraw', 'moderate'),
-            ('post', 'approve', 'moderate'),
+            ('get', '', None, RegistrationState.pending),
+            ('get', 'create', 'manage', RegistrationState.pending),
+            ('get', '{id}/edit', 'manage', RegistrationState.pending),
+            ('post', 'delete', 'manage', RegistrationState.pending),
+            ('post', '{id}/approve', 'moderate', RegistrationState.complete),
+            ('post', '{id}/withdraw', 'moderate', RegistrationState.withdrawn),
+            ('post', 'approve', 'moderate', RegistrationState.complete),
         ),
         ids=(
             'list',
@@ -1139,7 +1133,7 @@ class TestFocalPointSwitchActions:
         ),
     )
     def test_actions_follow_switches(
-        self, test_client, dummy_regform, focal_point_client, manage, moderate, method, path, capability
+        self, test_client, dummy_regform, focal_point_client, manage, moderate, method, path, capability, state
     ):
         in_range, __ = focal_point_client(manage=manage, moderate=moderate)
         allowed = {None: manage or moderate, 'manage': manage, 'moderate': moderate}[capability]
@@ -1148,6 +1142,8 @@ class TestFocalPointSwitchActions:
         resp = getattr(test_client, method)(url, data={'registration_id': [in_range.id]})
 
         assert resp.status_code == (200 if allowed else 403)
+        assert in_range.state == (state if allowed else RegistrationState.pending)
+        assert in_range.is_deleted == (allowed and path == 'delete')
 
     @SWITCHES
     @pytest.mark.parametrize('bulk', (False, True), ids=('single', 'bulk'))
